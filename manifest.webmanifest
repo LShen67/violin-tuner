@@ -1,0 +1,16 @@
+{
+  "name": "Violin tuner",
+  "short_name": "Violin tuner",
+  "description": "A tuner for the violin: play a string, bring the bead to the line.",
+  "id": "violin-tuner",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c1210",
+  "theme_color": "#1c1210",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

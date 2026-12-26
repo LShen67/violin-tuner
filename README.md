@@ -1,0 +1,31 @@
+# Violin tuner
+
+A tuner for the violin only. Play an open string: the bead on that string sits below the line when it is too low and above it when it is too high. Bring it to the line and the screen turns green.
+
+It is a web page. It works in Chrome and Safari, can be added to the Home Screen, and then works without the internet. The sound never leaves the device.
+
+## Why it is made for a violin
+
+- **Pure fifths.** Violins are tuned so that neighbouring strings are a pure fifth (3:2) apart. Most tuners aim at the equal steps of a piano, which puts D 2 cents, and G 4 cents, too high for that, and E 2 cents too low. "Same as a piano" is in the settings, for playing with a keyboard. (A cent is a hundredth of a semitone.)
+- **Only four notes to choose from,** so it does not jump to a wrong note. When a string is far from all four, it asks which one it is.
+- **It judges the stroke, not the moment.** A bow makes the pitch waver, so the number is the average of the last 0.7 seconds. "In tune" means within 2 cents, and staying there for 0.7 seconds. When the note moves a lot, it says so: bow more lightly.
+- **It warns** when a string is more than a semitone too high, before it snaps.
+
+## How exact is it?
+
+- Made-up notes with a known pitch, with hiss added: within a quarter of a cent (`tests/pitch.test.mjs`).
+- Thirteen recordings of single violin strings, bowed and plucked, from the [University of Iowa](https://theremin.music.uiowa.edu/MISviolin2012.html): the right string every time. Next to a second method (fitting the overtones in the spectrum), the typical difference on the bowed strings was 0.2 cents or less. The recordings are not in this repository.
+- In those recordings a loud bow stroke moved the pitch by 10 cents or more, and a soft one stayed within about 2 cents either way. The bow matters more than the tuner.
+
+## How it works
+
+| File | What it does |
+|---|---|
+| `pitch.js` | Finds the pitch: McLeod and Wyvill's normalised square difference (2005), then sharpened over many cycles of the string |
+| `reader.js` | Which string, how far off, is it steady, is it done; and the words for it |
+| `app.js` | The microphone, the picture, the reference note, the settings |
+| `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |
+
+`node --test` runs the tests. `node tests/browser.cjs` plays made-up violin notes into a real browser as its microphone (needs Playwright).
+
+Typefaces: Libre Caslon Text and Instrument Sans, both under the SIL Open Font License (see `fonts/`).

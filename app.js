@@ -1,0 +1,379 @@
+// Violin tuner: the page. Microphone in, bead out. The listening is in pitch.js and the judging in reader.js.
+
+import { PitchFinder } from './pitch.js';
+import { Reader, advice, targets, NAMES } from './reader.js';
+
+const LOOK = 8192;                     // samples behind each look: about a sixth of a second
+const EVERY = 50;                      // ms between looks
+const SAVED = 'violin-tuner';
+const A_LOW = 415;
+const A_HIGH = 446;
+const $ = (id) => document.getElementById(id);
+
+// ---- what is remembered on this device ----
+const settings = { a: 440, tuning: 'fifths' };
+try {
+  const kept = JSON.parse(localStorage.getItem(SAVED)) || {};
+  if (kept.a >= A_LOW && kept.a <= A_HIGH) settings.a = Math.round(kept.a);
+  if (kept.tuning === 'piano') settings.tuning = 'piano';
+} catch (err) { /* the usual settings, then */ }
+const keep = () => { try { localStorage.setItem(SAVED, JSON.stringify(settings)); } catch (err) { /* only a convenience */ } };
+
+const reader = new Reader({ ...settings, only: null });
+let view = reader.view('quiet');
+let running = false;
+let problem = '';
+
+// ---- the picture: the front of a violin, drawn to fit ----
+const NS = 'http://www.w3.org/2000/svg';
+const svg = $('violin');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let shape = null;
+const parts = {};
+
+function el(name, attrs, parent) {
+  const node = document.createElementNS(NS, name);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (parent) parent.append(node);
+  return node;
+}
+
+/** Where a number of cents sits: near the line the scale is wide open, further out it closes up. */
+const REACH = 50;
+const height = (c) => {
+  const v = Math.max(-REACH, Math.min(REACH, c));
+  return shape.line - (shape.room * Math.asinh(v / 5)) / Math.asinh(REACH / 5);
+};
+/** Strings lean apart a little towards the bridge, as they do on the violin. */
+const across = (i, y) => shape.mid + (i - 1.5) * (shape.gap + (shape.gap * 0.32 * (y - shape.line)) / shape.h);
+
+function draw() {
+  const w = svg.clientWidth;
+  const h = svg.clientHeight;
+  if (!w || !h) return;
+  const gap = Math.min(w * 0.125, h * 0.13, 58);
+  shape = { w, h, mid: w / 2, gap, line: h * 0.5, room: h * 0.5 - 26 };
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.replaceChildren();
+  const defs = el('defs', {}, svg);
+  const grad = (id, stops, dir) => {
+    const g = el('linearGradient', { id, x1: 0, y1: 0, x2: dir ? 0 : 1, y2: dir ? 1 : 0 }, defs);
+    for (const [o, c] of stops) el('stop', { offset: o, 'stop-color': c }, g);
+  };
+  grad('wood', [[0, '#8a3211'], [0.28, '#b9521f'], [0.5, '#c9632a'], [0.72, '#b9521f'], [1, '#8a3211']]);
+  grad('board', [[0, '#120b09'], [0.18, '#3a2721'], [0.5, '#241713'], [0.82, '#3a2721'], [1, '#120b09']]);
+  el('rect', { width: w, height: h, fill: 'url(#wood)' }, svg);
+  // the grain of the wood
+  for (let x = 6, i = 0; x < w; x += 9 + (i * 7) % 6, i += 1) el('path', { d: `M${x} 0V${h}`, stroke: '#6f230d', 'stroke-opacity': 0.1 + ((i * 5) % 4) * 0.03, 'stroke-width': 1 }, svg);
+
+  const half = gap * 2.15;
+  // f-holes, one each side, as far as there is room for them
+  const fy = h * 0.5;
+  const room = w / 2 - half * 1.16 - 40;                    // beside the board and its scale
+  const fs = Math.min(h / 330, Math.max(0.7, room / 64), 1.7);
+  const fx = half * 1.16 + 42 + 32 * fs;
+  const F = 'M16 -128C-2 -134 -14 -118 -6 -104C2 -94 14 -100 13 -110C24 -88 -2 -40 -8 -8C-15 34 -30 66 -18 100C-12 118 8 132 20 118C28 106 16 92 6 99C2 102 2 108 4 112C-10 96 6 50 12 14C18 -26 36 -62 30 -98C28 -114 24 -124 16 -128Z';
+  for (const side of [-1, 1]) {
+    const g = el('g', { transform: `translate(${w / 2 + side * fx} ${fy}) scale(${-side * fs} ${fs})` }, svg);
+    el('path', { d: F, fill: '#e08a4e', transform: 'translate(1.6 1.6)', opacity: 0.55 }, g);
+    el('path', { d: F, fill: '#1c0a05' }, g);
+    el('path', { d: 'M-12 2L22 -4', stroke: '#1c0a05', 'stroke-width': 4 }, g);
+  }
+
+  const top = half * 0.84;
+  const bot = half * 1.16;
+  el('path', { d: `M${w / 2 - top - 5} 0L${w / 2 - bot - 5} ${h}H${w / 2 + bot + 12}L${w / 2 + top + 12} 0Z`, fill: '#3d1206', opacity: 0.45 }, svg);
+  el('path', { d: `M${w / 2 - top} 0L${w / 2 - bot} ${h}H${w / 2 + bot}L${w / 2 + top} 0Z`, fill: 'url(#board)' }, svg);
+
+  // the scale on the board
+  for (const c of [-50, -20, -10, -5, 5, 10, 20, 50]) {
+    const y = height(c);
+    el('path', { d: `M${w / 2 - half * 0.86} ${y}H${w / 2 + half * 0.86}`, stroke: '#fdf1df', 'stroke-opacity': 0.13, 'stroke-width': 1.5 }, svg);
+    const t = el('text', { x: w / 2 - half * 1.16 - 12, y: y + 5, 'text-anchor': 'end', fill: '#fdf1df', 'font-size': 14, 'font-weight': 600, 'paint-order': 'stroke', stroke: '#7a2b10', 'stroke-width': 3 }, svg);
+    t.textContent = (c > 0 ? '+' : '−') + Math.abs(c);
+  }
+  parts.zone = el('rect', { x: w / 2 - half * 1.02, width: half * 2.04, y: height(2), height: height(-2) - height(2), rx: 4, fill: '#ffd9a0', opacity: 0.26 }, svg);
+  parts.line = el('path', { d: `M${w / 2 - half * 1.3} ${shape.line}H${w / 2 + half * 1.3}`, stroke: '#ffd9a0', 'stroke-width': 4, 'stroke-linecap': 'round' }, svg);
+
+  parts.strings = NAMES.map((name, i) => {
+    const thick = [5, 4, 3, 2][i];
+    el('path', { d: `M${across(i, 0) + 3} 0L${across(i, h) + 3} ${h}`, stroke: '#000', 'stroke-opacity': 0.5, 'stroke-width': thick }, svg);
+    return el('path', { d: '', fill: 'none', stroke: i === 3 ? '#f4efe8' : '#d5cbbf', 'stroke-width': thick }, svg);
+  });
+  parts.bead = el('g', { opacity: 0 }, svg);
+  parts.halo = el('circle', { r: gap * 0.52, fill: '#ffd9a0', opacity: 0.25 }, parts.bead);
+  parts.ball = el('circle', { r: gap * 0.33, fill: '#fdf1df', stroke: '#1c1210', 'stroke-width': 3 }, parts.bead);
+  parts.arrow = el('path', { d: '', fill: 'none', stroke: '#1c1210', 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, parts.bead);
+  still();
+  paint();
+}
+
+function stringPath(i, swing) {
+  const { h } = shape;
+  if (!swing) return `M${across(i, 0)} 0L${across(i, h)} ${h}`;
+  const pts = [];
+  for (let k = 0; k <= 24; k += 1) {
+    const y = (h * k) / 24;
+    pts.push(`${(across(i, y) + swing * Math.sin((Math.PI * k) / 24)).toFixed(1)} ${y.toFixed(1)}`);
+  }
+  return `M${pts.join('L')}`;
+}
+function still() { parts.strings.forEach((p, i) => p.setAttribute('d', stringPath(i, 0))); }
+
+// ---- the words, the number, the buttons ----
+const strings = {};
+for (const name of NAMES) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.id = 'string-' + name;
+  b.innerHTML = `${name}<span class="tick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" fill="none" stroke="#fdf1df" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+  b.addEventListener('click', () => {
+    reader.set({ only: reader.only === name ? null : name });
+    view = reader.view('quiet');
+    if (tone) sound(name);
+    paint();
+  });
+  $('strings').append(b);
+  strings[name] = b;
+}
+
+const text = (id, words) => { if ($(id).textContent !== words) $(id).textContent = words; };
+let saidAt = 0;
+
+function paint() {
+  const heard = view.state === 'note';
+  const all = NAMES.every((n) => view.done[n]);
+  let say = advice(view);
+  if (tone) say = { word: `This is ${tone.name}`, todo: `${tone.hz.toFixed(1)} Hz. Match it by ear, then stop it to use the tuner.` };
+  else if (problem) say = { word: 'No microphone', todo: problem };
+  else if (!running) say = { word: 'Ready', todo: 'Tap Start, then play one open string.' };
+  else if (view.state === 'quiet' && all && !reader.only) say = { word: 'All four in tune', todo: 'Play A once more to check it has not moved.' };
+  text('word', say.word);
+  text('todo', say.todo);
+  $('app').classList.toggle('tuned', heard && view.inTune && !tone);
+
+  const c = view.cents;
+  const show = heard && !tone;
+  text('number', show ? `${c < 0 ? '−' : '+'}${Math.abs(c).toFixed(Math.abs(c) < 20 ? 1 : 0)} cents, ${view.hz.toFixed(1)} Hz` : '');
+  $('number').style.opacity = view.fading ? 0.55 : 1;
+
+  for (const n of NAMES) {
+    const b = strings[n];
+    b.classList.toggle('now', show && view.string === n);
+    b.classList.toggle('done', !!view.done[n]);
+    b.setAttribute('aria-pressed', String(reader.only === n));
+    b.setAttribute('aria-label', `${n} string${view.done[n] ? ', in tune' : ''}`);
+  }
+  text('mode', reader.only ? `Only listening for ${reader.only}. Tap ${reader.only} again for all.` : 'Finds the string by itself. Tap to pick one.');
+  const ref = tone ? tone.name : reader.only || (show && view.string) || 'A';
+  text('hear', tone ? `Stop ${ref}` : `Hear ${ref}`);
+  $('hear').setAttribute('aria-pressed', String(!!tone));
+  $('start').hidden = running || !!tone;
+
+  // For a screen reader: only when the words change, and not more than every second and a half.
+  if (performance.now() - saidAt > 1500) {
+    const words = running ? `${show ? view.string + '. ' : ''}${say.word}. ${say.todo}` : '';
+    if ($('live').textContent !== words) {
+      $('live').textContent = words;
+      saidAt = performance.now();
+    }
+  }
+}
+
+// ---- the moving parts, at the screen's own pace ----
+const bead = { c: 0, i: 2, shown: 0 };
+let loud = 0;
+function move(now) {
+  if (!shape) return;
+  const on = view.state === 'note' && !tone;
+  const i = on ? NAMES.indexOf(view.string) : bead.i;
+  if (on && (i !== bead.i || bead.shown < 0.05)) bead.c = view.cents;
+  bead.i = i;
+  if (on) bead.c += (view.cents - bead.c) * (calm.matches ? 1 : 0.22);
+  bead.shown += ((on ? (view.fading ? 0.45 : 1) : 0) - bead.shown) * 0.2;
+  const y = height(bead.c);
+  parts.bead.setAttribute('transform', `translate(${across(i, y).toFixed(1)} ${y.toFixed(1)})`);
+  parts.bead.setAttribute('opacity', bead.shown.toFixed(2));
+  const tuned = on && view.inTune;
+  parts.ball.setAttribute('fill', tuned ? '#0f7a50' : '#fdf1df');
+  parts.ball.setAttribute('stroke', tuned ? '#fdf1df' : '#1c1210');
+  parts.halo.setAttribute('fill', tuned ? '#3fd08f' : '#ffd9a0');
+  const s = shape.gap * 0.15;
+  const turn = on && !view.inTune ? (Math.abs(view.cents) <= 2 ? 0 : view.cents < 0 ? 1 : -1) : 0;
+  parts.arrow.setAttribute('stroke', tuned ? '#fdf1df' : '#1c1210');
+  parts.arrow.setAttribute('d', tuned ? `M${-s} ${s * 0.1}L${-s * 0.2} ${s * 0.8}L${s} ${-s * 0.8}`
+    : turn ? `M0 ${s * turn}V${-s * turn}M${-s * 0.8} ${-s * 0.2 * turn}L0 ${-s * turn}L${s * 0.8} ${-s * 0.2 * turn}` : '');
+  const swing = calm.matches ? 0 : Math.min(shape.gap * 0.16, loud * 60) * Math.sin(now / 17);
+  parts.strings.forEach((p, k) => p.setAttribute('d', stringPath(k, on && !view.fading && k === i ? swing : 0)));
+}
+
+// ---- the microphone ----
+let audio = null;
+let stream = null;
+let ear = null;                        // { analyser, finder, samples }
+let lookedAt = 0;
+let lock = null;
+
+const TROUBLE = {
+  NotAllowedError: 'This page may not use it. Allow the microphone, or open this page in Chrome or Safari, not inside another app.',
+  NotFoundError: 'This device has no microphone that the page can use.',
+  NotReadableError: 'Another app is using it. Close that app and try again.',
+};
+
+function context() {
+  if (!audio || audio.state === 'closed') audio = new (window.AudioContext || window.webkitAudioContext)();
+  return audio;
+}
+
+async function start() {
+  problem = '';
+  quietTone();
+  $('start').disabled = true;
+  try {
+    const ctx = context();                        // made during the tap, or iPhones keep it silent
+    const waking = ctx.resume();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('no microphone here'), { name: 'NotAllowedError' });
+    // Phones clean up speech: they cut hum, even out loudness and remove echoes. All of that bends a violin's sound.
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    await waking;
+    const source = ctx.createMediaStreamSource(stream);
+    const filter = (type, hz) => new BiquadFilterNode(ctx, { type, frequency: hz, Q: 0 });
+    const analyser = new AnalyserNode(ctx, { fftSize: LOOK });
+    source.connect(filter('highpass', 150)).connect(filter('highpass', 150)).connect(filter('lowpass', 3500)).connect(analyser);
+    ear = { source, analyser, finder: new PitchFinder(LOOK, ctx.sampleRate), samples: new Float32Array(LOOK), from: performance.now() + (LOOK / ctx.sampleRate) * 1000 };
+    stream.getAudioTracks()[0].addEventListener('ended', () => stop('The microphone was switched off.'));
+    reader.clear();
+    running = true;
+    stayAwake();
+  } catch (err) {
+    letGo();
+    problem = TROUBLE[err.name] || 'It did not start. Please try again.';
+  }
+  $('start').disabled = false;
+  view = reader.view('quiet');
+  paint();
+}
+
+function letGo() {
+  if (stream) for (const t of stream.getTracks()) t.stop();
+  if (ear) ear.source.disconnect();
+  stream = null;
+  ear = null;
+}
+
+function stop(why) {
+  if (!running) return;
+  letGo();
+  running = false;
+  problem = why || '';
+  reader.clear();
+  view = reader.view('quiet');
+  if (lock) lock.release().catch(() => {});
+  lock = null;
+  paint();
+}
+
+async function stayAwake() {
+  try { lock = await navigator.wakeLock.request('screen'); } catch (err) { /* the screen may dim, that is all */ }
+}
+
+function look(now) {
+  if (!running || tone || now - lookedAt < EVERY || now < ear.from) return;
+  lookedAt = now;
+  ear.analyser.getFloatTimeDomainData(ear.samples);
+  const found = ear.finder.find(ear.samples, ...reader.range());
+  loud = found.level;
+  view = reader.feed(found, now);
+  if (view.justDone && navigator.vibrate) navigator.vibrate(60);
+  paint();
+}
+
+function frame(now) {
+  look(now);
+  move(now);
+  requestAnimationFrame(frame);
+}
+
+// ---- a note to listen to: soft, with a few overtones, like a pitch pipe ----
+let tone = null;                       // { name, hz, out, voice }
+function sound(name) {
+  const ctx = context();
+  ctx.resume();
+  const hz = targets(settings.a, settings.tuning)[name];
+  if (tone) {
+    tone.voice.frequency.setTargetAtTime(hz, ctx.currentTime, 0.02);
+    Object.assign(tone, { name, hz });
+    return;
+  }
+  const voice = ctx.createOscillator();
+  voice.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(9), Float32Array.of(0, 1, 0.6, 0.42, 0.25, 0.16, 0.1, 0.07, 0.04)));
+  voice.frequency.value = hz;
+  const out = ctx.createGain();
+  out.gain.setValueAtTime(0, ctx.currentTime);
+  out.gain.linearRampToValueAtTime(0.35, ctx.currentTime + 0.08);
+  voice.connect(out).connect(ctx.destination);
+  voice.start();
+  tone = { name, hz, out, voice };
+}
+function quietTone() {
+  if (!tone) return;
+  const { out, voice } = tone;
+  tone = null;
+  out.gain.cancelScheduledValues(audio.currentTime);
+  out.gain.setTargetAtTime(0, audio.currentTime, 0.03);
+  voice.stop(audio.currentTime + 0.25);
+  reader.clear();                      // the tuner must not judge what is left of its own note
+  if (ear) ear.from = performance.now() + 550;
+}
+$('hear').addEventListener('click', () => {
+  if (tone) quietTone();
+  else sound(reader.only || (view.state === 'note' && view.string) || 'A');
+  view = reader.view('quiet');
+  paint();
+});
+
+// ---- settings ----
+function showSettings() {
+  text('a-now', String(settings.a));
+  text('a-value', String(settings.a));
+  $('a-less').disabled = settings.a <= A_LOW;
+  $('a-more').disabled = settings.a >= A_HIGH;
+  $('tuning-' + settings.tuning).checked = true;
+  const t = targets(settings.a, settings.tuning);
+  $('hertz').innerHTML = `<tr>${NAMES.map((n) => `<td><b>${n}</b>${t[n].toFixed(2)} Hz</td>`).join('')}</tr>`;
+}
+function change(patch) {
+  Object.assign(settings, patch);
+  keep();
+  reader.set(settings);
+  reader.restart();                    // the ticks were for other pitches
+  view = reader.view('quiet');
+  if (tone) sound(tone.name);
+  showSettings();
+  paint();
+}
+$('open-settings').addEventListener('click', () => { showSettings(); $('settings').showModal(); });
+$('a-less').addEventListener('click', () => change({ a: Math.max(A_LOW, settings.a - 1) }));
+$('a-more').addEventListener('click', () => change({ a: Math.min(A_HIGH, settings.a + 1) }));
+for (const kind of ['fifths', 'piano']) $('tuning-' + kind).addEventListener('change', () => change({ tuning: kind }));
+$('again').addEventListener('click', () => { reader.restart(); view = reader.view('quiet'); $('settings').close(); paint(); });
+$('settings').addEventListener('click', (ev) => { if (ev.target === $('settings')) $('settings').close(); });
+
+// ---- the page itself ----
+$('start').addEventListener('click', start);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    quietTone();
+    stop();                            // the microphone is never on behind your back
+  }
+});
+new ResizeObserver(draw).observe(svg);
+showSettings();
+paint();
+requestAnimationFrame(frame);
+
+if ('serviceWorker' in navigator && /(^|\.)(github\.io|localhost)$/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { /* it needs the internet, then */ });
+}
+
+window.tuner = { get view() { return view; }, get running() { return running; } };      // for the tests in a browser
