@@ -8,6 +8,7 @@ It is a web page. It works in Chrome and Safari, can be added to the Home Screen
 
 - **Pure fifths.** Violins are tuned so that neighbouring strings are a pure fifth (3:2) apart. Most tuners aim at the equal steps of a piano, which puts D 2 cents, and G 4 cents, too high for that, and E 2 cents too low. "Same as a piano" is in the settings, for playing with a keyboard. (A cent is a hundredth of a semitone.)
 - **Only four notes to choose from,** so it does not jump to a wrong note. When a string is far from all four, it asks which one it is.
+- **Talking does not disturb it.** A string holds its pitch from the start and a voice slides about, so a word said while you turn a screw does not wipe the advice.
 - **It judges the stroke, not the moment.** A bow makes the pitch waver, so the number is the average of the last 0.7 seconds. "In tune" means within 2 cents, and staying there for 0.7 seconds. When the note moves a lot, it says so: bow more lightly.
 - **It warns** when a string is more than a semitone too high, before it snaps.
 - **It says what to turn, and which way.** Up to 50 cents out it is the fine tuner, right to go up; further out it is the peg, up to the scroll to tighten. A picture shows which one. The advice stays while you put the bow down. Settings has a choice for violins with a fine tuner on the E string only.
@@ -18,6 +19,7 @@ The directions come from [Violin For Dummies](https://www.dummies.com/article/ac
 
 - Made-up notes with a known pitch, with hiss added: within a quarter of a cent (`tests/pitch.test.mjs`).
 - Thirteen recordings of single violin strings, bowed and plucked, from the [University of Iowa](https://theremin.music.uiowa.edu/MISviolin2012.html): the right string every time. Next to a second method (fitting the overtones in the spectrum), the typical difference on the bowed strings was 0.2 cents or less. The recordings are not in this repository.
+- Played through the whole tuner with the A set to match each string, 8 of the 9 bowed strokes were called in tune (the other was a loud stroke of one second). Set 5 cents or more off, none was.
 - In those recordings a loud bow stroke moved the pitch by 10 cents or more, and a soft one stayed within about 2 cents either way. The bow matters more than the tuner.
 
 ## How it works

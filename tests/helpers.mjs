@@ -19,9 +19,10 @@ export function bow(seconds, pitch, { noise = 0.05, loud = 0.05, seed = 7, rate 
   const out = new Float32Array(Math.round(seconds * rate));
   let phase = 0;
   for (let i = 0; i < out.length; i += 1) {
-    phase += (2 * Math.PI * pitch(i / rate)) / rate;
+    const hz = pitch(i / rate);
+    phase += (2 * Math.PI * hz) / rate;
     let v = 0;
-    for (let h = 0; h < PARTIALS.length; h += 1) v += PARTIALS[h] * Math.sin(phase * (h + 1) + starts[h]);
+    for (let h = 0; h < PARTIALS.length; h += 1) if (hz * (h + 1) < rate * 0.45) v += PARTIALS[h] * Math.sin(phase * (h + 1) + starts[h]);
     out[i] = loud * (v + noise * 2 * Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd()));
   }
   return out;

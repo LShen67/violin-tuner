@@ -115,11 +115,12 @@ export class PitchFinder {
     const peaks = [];
     for (lag = Math.max(lag, from); lag <= to; lag += 1) {
       if (match[lag] > 0 && match[lag] > match[lag - 1] && match[lag] >= match[lag + 1]) {
-        peaks.push(lag);
-        if (match[lag] > best) best = match[lag];
+        const { height } = this.top(lag);
+        peaks.push([lag, height]);
+        if (height > best) best = height;
       }
     }
-    const first = peaks.find((p) => match[p] >= best * FIRST_GOOD);
+    const [first] = peaks.find(([, h]) => h >= best * FIRST_GOOD) || [0];
     if (!first) return { hz: null, clarity: 0, level };
 
     let cycle = this.top(first).at;

@@ -31,27 +31,33 @@ function wav(file, x, rate) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'violin-'));
   const up = (hz, c) => hz * 2 ** (c / 1200);
   const sounds = {
+    silent: quiet(20),
     low: bow(25, () => up(440, -24)), good: bow(25, () => up(1760 / 9, 0.6)), far: bow(25, () => up(880 / 3, -330)), snap: bow(25, () => up(660, 140)),
     waver: bow(25, (t) => up(440, 6 + 9 * Math.sin(10 * t))),
     tour: join(quiet(0.5), bow(2.6, () => 440), quiet(0.3), bow(2.6, () => 880 / 3), quiet(0.3), bow(2.6, () => 1760 / 9), quiet(0.3), bow(2.6, () => 660), quiet(8)),
   };
   for (const name of Object.keys(sounds)) wav(path.join(dir, `${name}.wav`), sounds[name], RATE);
+  let newer = false;                   // the host has a newer version of the app
   const server = http.createServer((q, r) => {
-    const file = path.join(ROOT, path.normalize(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
+    const file = path.join(ROOT, path.normalize(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html').replace(/^\/violin-tuner\//, '/'));
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); r.end(); return; }
     r.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-    r.end(fs.readFileSync(file));
+    let body = fs.readFileSync(file);
+    if (newer && file.endsWith('sw.js')) body = String(body).replace(/VERSION = '[^']*'/, "VERSION = 'newer'");
+    if (newer && file.endsWith('index.html')) body = String(body).replace('<title>Violin tuner<', '<title>Violin tuner, newer<');
+    r.end(body);
   });
   await new Promise((done) => { server.listen(0, done); });
   const { port } = server.address();
 
-  async function run(name, sound, device, fn, host = '127.0.0.1') {
+  async function run(name, sound, device, fn, { host = '127.0.0.1', before } = {}) {
     const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(dir, `${sound}.wav`)}${sound === 'tour' ? '%noloop' : ''}`];
     const browser = await chromium.launch({ args: sound ? args : [] });
     const context = await browser.newContext(device);
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    const base = `http://${host}:${port}/`;
+    const base = `http://${host}:${port}/${host === 'localhost' ? 'violin-tuner/' : ''}`;       // as on GitHub Pages
+    if (before) await page.addInitScript(before);
     const wrong = [];
     page.on('pageerror', (e) => wrong.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') wrong.push(m.text()); });
@@ -76,6 +82,45 @@ function wav(file, x, rate) {
     check(`${name}: no errors, and nothing asked of another address`, !wrong.length, wrong.join(' | ') || undefined);
     await browser.close();
   }
+
+  const leave = (page) => page.evaluate(() => {
+    for (const v of ['hidden', 'visible']) {
+      Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+  });
+
+  /** In the page: puts every word and piece of advice there is on the screen, and lists what does not fit. */
+  const everyText = async () => {
+    const { guide, verdict } = await import('./reader.js');
+    const $ = (id) => document.getElementById(id);
+    const none = { G: false, D: false, A: false, E: false };
+    const views = [{ state: 'which', done: none }, { state: 'which', string: 'A', like: 'D', done: none }, { state: 'quiet', done: none },
+      { state: 'quiet', done: { G: true, D: true, A: true, E: true } }, { state: 'quiet', string: 'D', done: none }];
+    for (const string of 'GDAE') {
+      for (const cents of [-300, -80, -40, -15, -5, -1, 5, 15, 40, 80, 150]) {
+        for (const steady of [true, false]) views.push({ state: 'note', string, cents, steady, inTune: Math.abs(cents) < 2 && steady, done: none });
+      }
+    }
+    const texts = views.flatMap((v) => ['all', 'e'].map((t) => [verdict(v), guide(v, t).what, guide(v, t).how]));
+    texts.push(['No microphone', 'Allow the microphone, then tap Start', 'Inside another app? Open this page in Chrome or Safari.'],
+      ['Silence', 'Nothing is coming in', 'Play close by. Still nothing? Another app may hold the microphone.'], ['Ready', 'Tap Start, then play one open string', 'Tap here to see how pegs and fine tuners work.']);
+    const bad = new Set();
+    $('number').textContent = '\u2212330 cents, 1242.4 Hz';
+    for (const [word, what, how] of texts) {
+      $('word').textContent = word;
+      $('todo-what').textContent = what;
+      $('todo-how').textContent = how;
+      const row = $('guide').getBoundingClientRect();
+      const words = $('guide').querySelector('span').getBoundingClientRect();
+      if (words.height > row.height - 2 || words.right > innerWidth) bad.add(`${what} / ${how}`);
+      const say = $('say').getBoundingClientRect();
+      if ($('word').getBoundingClientRect().top < say.top - 1 || $('number').getBoundingClientRect().bottom > say.bottom + 1 || $('word').scrollWidth > innerWidth) bad.add(word);
+    }
+    if (document.documentElement.scrollHeight > innerHeight || document.querySelector('nav').getBoundingClientRect().bottom > innerHeight + 1) bad.add('the page is too tall');
+    if ($('stage').clientHeight < 130) bad.add(`the violin is only ${$('stage').clientHeight} high`);
+    return [...bad];
+  };
 
   await Promise.all([
     run('too low', 'low', PHONE, async (t) => {
@@ -172,7 +217,98 @@ function wav(file, x, rate) {
       await t.page.click('#start');
       await t.until(() => window.tuner.view.state === 'note');
       check('without the internet it opens and works', (await t.view()).string === 'A');
-    }, 'localhost'),
+      await t.context.setOffline(false);
+      const cdp = await t.context.newCDPSession(t.page);
+      const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+      check('nothing stops it being installed', !installabilityErrors.length, installabilityErrors.map((e) => e.errorId).join() || undefined);
+    }, { host: 'localhost' }),
+
+    // ---- faults that were found once ----
+    run('a note left playing', null, PHONE, async (t) => {
+      await t.page.click('#hear');
+      check('the note says which it is', /This is A/.test(await t.words()));
+      await leave(t.page);
+      check('after leaving, the note is off and the button says so', /^Hear/.test(await t.page.textContent('#hear')) && /Ready/.test(await t.words()));
+    }),
+    run('leaving while it asks for the microphone', 'good', PHONE, async (t) => {
+      await t.page.click('#start');
+      await t.page.waitForTimeout(100);
+      await leave(t.page);
+      await t.page.waitForTimeout(1200);
+      check('the microphone does not go on behind your back', !(await t.page.evaluate(() => window.tuner.running || window.tracks.some((x) => x.readyState === 'live'))) && await t.page.isEnabled('#start'));
+      await t.page.click('#start');
+      await t.until(() => window.tuner.view.state === 'note');
+      check('and it can be started afterwards', true);
+    }, { before: () => {
+      window.tracks = [];
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (x) => {
+        await new Promise((done) => { setTimeout(done, 700); });
+        const s = await real(x);
+        window.tracks.push(...s.getTracks());
+        return s;
+      };
+    } }),
+    run('a phone whose sound does not wake up', 'good', PHONE, async (t) => {
+      await t.page.click('#start');
+      await t.until(() => /did not start/.test(document.getElementById('todo-what').textContent));
+      check('it says so, and Start works again', await t.page.isEnabled('#start'), await t.words());
+      await t.page.evaluate(() => { window.asleep = false; });
+      await t.page.click('#start');
+      await t.until(() => window.tuner.view.state === 'note');
+      check('the second try works', (await t.view()).string === 'G');
+    }, { before: () => {
+      window.asleep = true;
+      const wake = AudioContext.prototype.resume;
+      const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state').get;
+      Object.defineProperty(AudioContext.prototype, 'state', { get() { return window.asleep ? 'suspended' : state.call(this); } });
+      AudioContext.prototype.resume = function resume() { return window.asleep ? new Promise(() => {}) : wake.call(this); };
+    } }),
+    run('a slow answer to the phone\'s question', 'good', PHONE, async (t) => {
+      await t.page.click('#start');
+      await t.until(() => window.tuner.view.state === 'note');
+      check('answering after more than three seconds is fine', (await t.view()).string === 'G');
+    }, { before: () => {
+      let answered = false;
+      const wake = AudioContext.prototype.resume;
+      const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state').get;
+      Object.defineProperty(AudioContext.prototype, 'state', { get() { return answered ? state.call(this) : 'suspended'; } });
+      AudioContext.prototype.resume = function resume() { return answered ? wake.call(this) : new Promise(() => {}); };
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (x) => {
+        await new Promise((done) => { setTimeout(done, 3200); });
+        answered = true;
+        return real(x);
+      };
+    } }),
+    run('a silent microphone', 'silent', PHONE, async (t) => {
+      await t.page.click('#start');
+      await t.until(() => /Nothing is coming in/.test(document.getElementById('todo-what').textContent));
+      check('a microphone that gives nothing is mentioned', true, await t.words());
+      await t.fits();
+    }),
+    run('every text on every screen', null, box(320, 568), async (t) => {
+      for (const [w, h] of [[320, 568], [360, 560], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [740, 360], [844, 390], [768, 1024], [1366, 768]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.page.waitForTimeout(60);
+        const bad = await t.page.evaluate(everyText);
+        check(`${w} x ${h}: every text fits, and the violin has room`, !bad.length, bad.slice(0, 3).join('; ') || undefined);
+      }
+    }),
+    run('a new version', 'low', PHONE, async (t) => {
+      await t.page.evaluate(() => navigator.serviceWorker.ready);
+      await t.page.waitForFunction(() => !!navigator.serviceWorker.controller);
+      const names = () => t.page.evaluate(() => caches.keys());
+      const [old] = await names();
+      newer = true;
+      await t.page.reload();
+      for (let i = 0; i < 40 && (await names()).join() === old; i += 1) await t.page.waitForTimeout(200);
+      for (let i = 0; i < 20 && (await names()).length > 1; i += 1) await t.page.waitForTimeout(200);
+      check('a new version is fetched and takes over', (await names())[0] === 'violin-tuner-newer');
+      await t.page.reload();
+      check('and is seen the next time', await t.page.title() === 'Violin tuner, newer');
+      newer = false;
+    }, { host: 'localhost' }),
   ]);
   server.close();
   fs.rmSync(dir, { recursive: true });

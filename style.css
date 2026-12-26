@@ -49,6 +49,12 @@ h1 { font: 700 18px/1.2 Caslon, Georgia, serif; }
 #guide svg { width: 112px; height: 90px; display: block; }
 #guide b { display: block; font-size: clamp(17px, 4.9vw, 21px); font-weight: 700; margin-bottom: 3px; }
 #todo-how { font-size: 15px; color: var(--dim); }
+@media (max-width: 379px) {
+  #guide { grid-template-columns: 84px minmax(0, 1fr); gap: 10px; }
+  #guide svg { width: 84px; height: 64px; }
+  #guide b { font-size: 16px; }
+  #todo-how { font-size: 14px; }
+}
 @media (min-width: 700px) { #guide { justify-content: center; grid-template-columns: 112px minmax(0, 400px); } }
 
 nav { transition: background-color .25s; background: var(--ebony); padding: 12px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
@@ -69,9 +75,9 @@ nav { transition: background-color .25s; background: var(--ebony); padding: 12px
   #app { grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1.15fr) minmax(0, 1fr); }
   header { grid-area: 1 / 1; }
   #say { grid-area: 2 / 1; height: auto; padding-block: 0; }
-  #guide { grid-area: 3 / 1; height: 88px; grid-template-columns: 96px minmax(0, 1fr); }
-  #guide svg { width: 96px; height: 77px; }
-  #guide b { font-size: 17px; }
+  #guide { grid-area: 3 / 1; height: 86px; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding-block: 4px; }
+  #guide svg { width: 84px; height: 64px; }
+  #guide b { font-size: 16px; }
   #todo-how { font-size: 14px; }
   #word { font-size: 34px; }
   nav { grid-area: 4 / 1; padding-block: 8px calc(6px + env(safe-area-inset-bottom)); }
@@ -79,6 +85,13 @@ nav { transition: background-color .25s; background: var(--ebony); padding: 12px
   #strings button { min-height: 44px; font-size: 22px; }
   #below { margin-top: 6px; }
   #mode { font-size: 14px; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 640px) {
+  #app { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+  #word { font-size: 28px; }
+  #strings button { min-height: 44px; }
+  #mode { display: none; }
+  #below { justify-content: flex-end; }
 }
 
 dialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; border: 0; border-radius: 22px; padding: 22px; background: var(--bone); color: var(--ebony); }

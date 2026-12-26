@@ -50,8 +50,7 @@ const height = (c) => {
 const across = (i, y) => shape.mid + (i - 1.5) * (shape.gap + (shape.gap * 0.32 * (y - shape.line)) / shape.h);
 
 function draw() {
-  const w = svg.clientWidth;
-  const h = svg.clientHeight;
+  const { width: w, height: h } = svg.getBoundingClientRect();
   if (!w || !h) return;
   const gap = Math.min(w * 0.125, h * 0.13, 58);
   shape = { w, h, mid: w / 2, gap, line: h * 0.5, room: h * 0.5 - 26 };
@@ -149,6 +148,7 @@ function paint() {
   const other = (w, what, how) => { word = w; help = { tool: 'bow', string: null, turn: 0, what, how }; };
   if (tone) other(`This is ${tone.name}`, 'Match it by ear', `${tone.hz.toFixed(1)} Hz. Stop it to use the tuner again.`);
   else if (problem) other('No microphone', problem[0], problem[1]);
+  else if (running && view.state === 'quiet' && performance.now() - soundAt > 3000) other('Silence', 'Nothing is coming in', 'Play close by. Still nothing? Another app may hold the microphone.');
   else if (!running) other('Ready', 'Tap Start, then play one open string', 'Tap here to see how pegs and fine tuners work.');
   text('word', word);
   text('todo-what', help.what);
@@ -220,6 +220,7 @@ let audio = null;
 let stream = null;
 let ear = null;                        // { analyser, finder, samples }
 let lookedAt = 0;
+let soundAt = 0;                       // when the microphone last gave anything at all
 let lock = null;
 
 const TROUBLE = {
@@ -233,17 +234,35 @@ function context() {
   return audio;
 }
 
+/** Wakes the sound system. Some phones never answer after a call or an alarm: then it is made anew the next time. */
+async function wake(ctx) {
+  const answer = ctx.resume();
+  await Promise.race([answer, new Promise((done) => { setTimeout(done, 2500); })]);
+  if (ctx.state === 'running') return;
+  ctx.close().catch(() => {});
+  audio = null;
+  throw new Error('the sound system is asleep');
+}
+
+let asking = 0;                        // counts the starts, so one that was overtaken by leaving the page is dropped
 async function start() {
   problem = null;
   quietTone();
+  const mine = ++asking;
   $('start').disabled = true;
   try {
     const ctx = context();                        // made during the tap, or iPhones keep it silent
-    const waking = ctx.resume();
+    ctx.resume().catch(() => {});
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('no microphone here'), { name: 'NotAllowedError' });
     // Phones clean up speech: they cut hum, even out loudness and remove echoes. All of that bends a violin's sound.
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    await waking;
+    const heard = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (mine !== asking) {                        // the page was left meanwhile: off it goes again
+      for (const t of heard.getTracks()) t.stop();
+      return;
+    }
+    stream = heard;
+    await wake(ctx);                              // only now: answering the phone's question may take a while
+    if (mine !== asking) return;
     const source = ctx.createMediaStreamSource(stream);
     const filter = (type, hz) => new BiquadFilterNode(ctx, { type, frequency: hz, Q: 0 });
     const analyser = new AnalyserNode(ctx, { fftSize: LOOK });
@@ -252,8 +271,10 @@ async function start() {
     stream.getAudioTracks()[0].addEventListener('ended', () => stop(['The microphone was switched off', 'Tap Start to go on.']));
     reader.clear();
     running = true;
+    soundAt = performance.now();
     stayAwake();
   } catch (err) {
+    if (mine !== asking) return;
     letGo();
     problem = TROUBLE[err.name] || ['It did not start', 'Please tap Start again.'];
   }
@@ -270,7 +291,8 @@ function letGo() {
 }
 
 function stop(why) {
-  if (!running) return;
+  asking += 1;
+  $('start').disabled = false;
   letGo();
   running = false;
   problem = why || null;
@@ -278,11 +300,16 @@ function stop(why) {
   view = reader.view('quiet');
   if (lock) lock.release().catch(() => {});
   lock = null;
+  if (audio && !tone) audio.suspend().catch(() => {});
   paint();
 }
 
 async function stayAwake() {
-  try { lock = await navigator.wakeLock.request('screen'); } catch (err) { /* the screen may dim, that is all */ }
+  try {
+    const got = await navigator.wakeLock.request('screen');
+    if (running) lock = got;
+    else got.release().catch(() => {});
+  } catch (err) { /* the screen may dim, that is all */ }
 }
 
 function look(now) {
@@ -291,6 +318,7 @@ function look(now) {
   ear.analyser.getFloatTimeDomainData(ear.samples);
   const found = ear.finder.find(ear.samples, ...reader.range());
   loud = found.level;
+  if (loud > 1e-5) soundAt = now;
   view = reader.feed(found, now);
   if (view.justDone && navigator.vibrate) navigator.vibrate(60);
   paint();
@@ -323,10 +351,15 @@ function sound(name) {
   voice.start();
   tone = { name, hz, out, voice };
 }
-function quietTone() {
+function quietTone(atOnce) {
   if (!tone) return;
   const { out, voice } = tone;
   tone = null;
+  if (atOnce) {                        // the page is being left: nothing may be left over to sound on the way back
+    voice.stop();
+    out.disconnect();
+    return;
+  }
   out.gain.cancelScheduledValues(audio.currentTime);
   out.gain.setTargetAtTime(0, audio.currentTime, 0.03);
   voice.stop(audio.currentTime + 0.25);
@@ -390,7 +423,7 @@ $('settings').addEventListener('click', (ev) => { if (ev.target === $('settings'
 $('start').addEventListener('click', start);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
-    quietTone();
+    quietTone(true);
     stop();                            // the microphone is never on behind your back
   }
 });
@@ -399,8 +432,22 @@ showSettings();
 paint();
 requestAnimationFrame(frame);
 
+// A copy for use without the internet. A newer version takes over once this page has everything it needs, and is seen the
+// next time the app is opened.
 if ('serviceWorker' in navigator && /(^|\.)(github\.io|localhost)$/.test(location.hostname)) {
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => { /* it needs the internet, then */ });
+  const loaded = new Promise((done) => {
+    const soon = () => setTimeout(done, 1500);
+    if (document.readyState === 'complete') soon();
+    else window.addEventListener('load', soon, { once: true });
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(async (reg) => {
+    await Promise.all([loaded, document.fonts.ready]);
+    const swap = () => { if (reg.waiting) reg.waiting.postMessage('take-over'); };
+    const watch = (worker) => worker && worker.addEventListener('statechange', swap);
+    watch(reg.installing);
+    reg.addEventListener('updatefound', () => watch(reg.installing));
+    swap();
+  }).catch(() => { /* it needs the internet, then */ });
 }
 
 window.tuner = { get view() { return view; }, get running() { return running; } };      // for the tests in a browser

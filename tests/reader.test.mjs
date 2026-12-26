@@ -73,7 +73,7 @@ test('far from every string it asks, and a tap on the string settles it', () => 
   const told = last(listen(bow(2, () => low), new Reader({ a: 440, tuning: 'fifths', only: 'D' })));
   assert.deepEqual([told.state, told.string, Math.round(told.cents)], ['note', 'D', -330]);
   assert.equal(guide(v).what, 'Tap the string you are playing');
-  assert.equal(guide(told).what, 'Turn the D peg up, to the scroll');
+  assert.equal(guide(told).what, 'Turn the D peg up');
 });
 
 test('far too high is said loudly, because the string could snap', () => {
@@ -116,8 +116,10 @@ test('a little out: the fine tuner, right to go up and left to come down', () =>
 test('far out: the peg, up to the scroll to tighten and down from it to loosen', () => {
   for (const s of NAMES) {
     assert.deepEqual([guide(note(s, -80)).tool, guide(note(s, -80)).turn, guide(note(s, 80)).turn], ['peg', 1, -1]);
-    assert.match(guide(note(s, -80)).what, /up, to the scroll/);
-    assert.match(guide(note(s, 80)).what, /down, from the scroll/);
+    assert.match(guide(note(s, -80)).what, /peg up$/);
+    assert.match(guide(note(s, -80)).how, /^Towards the scroll/);
+    assert.match(guide(note(s, 80)).what, /peg down$/);
+    assert.match(guide(note(s, 80)).how, /^Away from the scroll/);
   }
   assert.match(guide(note('E', -80)).how, /snaps easily/);
 });
@@ -135,7 +137,7 @@ test('the words and the picture never disagree about the direction', () => {
         if (Math.abs(c) <= 2) continue;
         assert.equal(g.turn, c < 0 ? 1 : -1, `${s} ${c}`);
         const text = `${g.what} ${g.how}`;
-        assert.doesNotMatch(text, c < 0 ? /\bleft\b|anticlockwise|down,|Loosen/ : /\bright\b|, clockwise|up, to/, `${s} ${c}: ${text}`);
+        assert.doesNotMatch(text, c < 0 ? /\bleft\b|anticlockwise|down|Loosen|Away/ : /\bright\b|, clockwise|peg up|Towards/, `${s} ${c}: ${text}`);
       }
     }
   }
@@ -155,4 +157,54 @@ test('it says what comes next: A, D, G, E, and A once more', () => {
   assert.deepEqual([rest(done()), rest(done('A')), rest(done('A', 'D')), rest(done('A', 'D', 'G')), rest(done(...NAMES))],
     ['Play the open A string', 'Now play D', 'Now play G', 'Now play E', 'Play A once more']);
   assert.equal(guide(note('A', 0.4, { inTune: true, done: done('A') })).how, 'Next, play D.');
+});
+
+// ---- faults that were found once, and must not come back ----
+test('A was chosen but D is played: it asks, and never says to tighten A', () => {
+  for (const [chosen, played] of [['A', 'D'], ['D', 'G'], ['E', 'A'], ['D', 'A'], ['G', 'D']]) {
+    const views = listen(bow(2, () => up(T[played], 7)), new Reader({ a: 440, tuning: 'fifths', only: chosen }));
+    assert.ok(views.every((v) => v.state !== 'note'), `${chosen} chosen, ${played} played`);
+    const g = guide(last(views));
+    assert.deepEqual([last(views).like, g.turn, g.what], [played, 0, `Is that the ${played} string?`]);
+  }
+});
+
+test('when the chosen string is in tune, the tuner goes back to finding strings by itself', () => {
+  const reader = new Reader({ a: 440, tuning: 'fifths', only: 'A' });
+  assert.equal(last(listen(bow(2, () => T.A), reader)).inTune, true);
+  assert.equal(reader.only, null);
+  const next = listen(join(quiet(0.4), bow(1.5, () => up(T.D, -9))), new Reader({ a: 440, tuning: 'fifths', only: reader.only }));
+  assert.equal(last(next).string, 'D');
+});
+
+test('a string is not in tune because the one before it was', () => {
+  for (const pause of [0.1, 0.3, 0.8, 1.2, 1.4, 1.55, 1.7]) {
+    const views = listen(join(bow(2, () => T.A), quiet(pause), bow(1.2, () => up(T.D, 3))));
+    assert.ok(views.every((v) => !(v.string === 'D' && v.inTune)), `after ${pause} s`);
+    assert.equal(last(views).done.D, false);
+  }
+});
+
+test('silence after a short stroke does not count as holding it', () => {
+  const views = listen(join(bow(0.55, () => T.A), quiet(5)));
+  assert.equal(last(views).done.A, false);
+});
+
+test('"which string?" stays until it is answered, and older advice does not come back', () => {
+  const v = last(listen(join(bow(1.2, () => up(T.A, -20)), quiet(1.5), bow(1.5, () => up(T.D, -330)), quiet(8))));
+  assert.deepEqual([v.state, v.fading], ['which', true]);
+});
+
+test('talking while the hands are busy does not wipe the advice', () => {
+  const rnd = random(11);
+  const words = [];
+  for (let i = 0; i < 30; i += 1) {
+    // a syllable: a fifth to a third of a second, sliding by a tone or more
+    const from = 170 + 130 * rnd();
+    const slide = (rnd() < 0.5 ? -1 : 1) * (60 + 200 * rnd());
+    words.push(bow(0.2 + 0.14 * rnd(), (t) => from + slide * t, { seed: i + 1, loud: 0.03 }), quiet(0.06 + 0.1 * rnd()));
+  }
+  const views = listen(join(bow(1.3, () => up(T.A, -20)), quiet(1), ...words)).filter((v) => v.now > 2500);
+  assert.ok(views.length > 100);
+  assert.ok(views.every((v) => v.string === 'A' && v.fading && Math.abs(v.cents + 20) < 0.5));
 });

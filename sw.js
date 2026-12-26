@@ -1,6 +1,6 @@
 // Violin tuner: works without the internet. The list below is written by tools/stamp.mjs whenever a file changes.
 // ---- written ----
-const VERSION = '589845345aa1';
+const VERSION = '5eaafebd21b3';
 const FILES = [
   'app.js',
   'fonts/caslon-700.woff2',
@@ -22,10 +22,15 @@ const PREFIX = 'violin-tuner-';        // other apps can share this web address:
 const CACHE = PREFIX + VERSION;
 
 self.addEventListener('install', (event) => {
-  // All the files or none: a half-finished copy is never used.
+  // All the files or none: a half-finished copy is never used. The very first copy starts at once; a newer one waits for
+  // the page to say that it has loaded, so that no page is put together from two versions.
   event.waitUntil(caches.open(CACHE)
     .then((cache) => cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
+    .then(() => (self.registration.active ? undefined : self.skipWaiting())));
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'take-over') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
