@@ -10,6 +10,9 @@ It is a web page. It works in Chrome and Safari, can be added to the Home Screen
 - **Only four notes to choose from,** so it does not jump to a wrong note. When a string is far from all four, it asks which one it is.
 - **It judges the stroke, not the moment.** A bow makes the pitch waver, so the number is the average of the last 0.7 seconds. "In tune" means within 2 cents, and staying there for 0.7 seconds. When the note moves a lot, it says so: bow more lightly.
 - **It warns** when a string is more than a semitone too high, before it snaps.
+- **It says what to turn, and which way.** Up to 50 cents out it is the fine tuner, right to go up; further out it is the peg, up to the scroll to tighten. A picture shows which one. The advice stays while you put the bow down. Settings has a choice for violins with a fine tuner on the E string only.
+
+The directions come from [Violin For Dummies](https://www.dummies.com/article/academics-the-arts/music/instruments/violin-fiddle/working-the-violins-pegs-and-fine-tuners-143279) and [Violin Online](https://violinonline.com/tuning.htm), the order of the pegs from [Violinspiration](https://violinspiration.com/how-to-tune-a-violin-with-the-pegs/).
 
 ## How exact is it?
 
@@ -22,7 +25,8 @@ It is a web page. It works in Chrome and Safari, can be added to the Home Screen
 | File | What it does |
 |---|---|
 | `pitch.js` | Finds the pitch: McLeod and Wyvill's normalised square difference (2005), then sharpened over many cycles of the string |
-| `reader.js` | Which string, how far off, is it steady, is it done; and the words for it |
+| `reader.js` | Which string, how far off, is it steady, is it done; and what to turn, which way |
+| `pictures.js` | The small pictures of the pegs, the fine tuners and the bow |
 | `app.js` | The microphone, the picture, the reference note, the settings |
 | `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |
 

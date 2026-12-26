@@ -21,7 +21,6 @@
 
   <section id="say" aria-label="Reading">
     <p id="word">Ready</p>
-    <p id="todo">Tap Start, then play one open string.</p>
     <p id="number" aria-hidden="true"></p>
     <p id="live" class="unseen" role="status" aria-live="polite"></p>
   </section>
@@ -30,6 +29,11 @@
     <svg id="violin" aria-hidden="true"></svg>
     <button type="button" id="start">Start listening</button>
   </main>
+
+  <button type="button" id="guide" aria-haspopup="dialog">
+    <svg id="how" viewBox="-7 0 134 100" aria-hidden="true"></svg>
+    <span><b id="todo-what">Tap Start, then play one open string</b><span id="todo-how">Tap here to see how pegs and fine tuners work.</span></span>
+  </button>
 
   <nav aria-label="Strings">
     <div id="strings"></div>
@@ -52,26 +56,63 @@
       </div>
     </div>
     <fieldset>
+      <legend>My violin has fine tuners on</legend>
+      <label><input type="radio" name="tuners" id="tuners-all" value="all"> <span><b>All four strings</b><br>Usual on children's and beginners' violins.</span></label>
+      <label><input type="radio" name="tuners" id="tuners-e" value="e"> <span><b>Only the E string</b><br>Then the advice for G, D and A uses the pegs.</span></label>
+    </fieldset>
+    <fieldset>
       <legend>How the strings fit together</legend>
       <label><input type="radio" name="tuning" id="tuning-fifths" value="fifths"> <span><b>Pure fifths</b><br>How violinists tune by ear. Two strings played together ring without a wobble.</span></label>
       <label><input type="radio" name="tuning" id="tuning-piano" value="piano"> <span><b>Same as a piano</b><br>For playing along with a piano or keyboard. G is 4 cents higher, D 2 higher and E 2 lower.</span></label>
     </fieldset>
     <table aria-label="Pitch of each string"><tbody id="hertz"></tbody></table>
-    <details>
-      <summary>How to get it exact</summary>
-      <ul>
-        <li>Use the bow, not your finger. A plucked string usually starts high and then sinks.</li>
-        <li>Bow lightly, in one long stroke. A heavy bow can move the note by 10 cents.</li>
-        <li>Tune A first, then D, G and E. Then go round once more: tightening one string loosens the others a little.</li>
-        <li>Come up to the note from below. If you go too high, loosen it and come up again.</li>
-        <li>Keep the phone within a metre, away from the television and other instruments.</li>
-      </ul>
-    </details>
     <p class="small">The sound stays on this device. Nothing is recorded or sent anywhere.</p>
     <div class="line">
       <button type="button" id="again">Clear the ticks</button>
       <button type="submit" id="close-settings" class="main">Done</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="help" aria-labelledby="help-title">
+  <form method="dialog">
+    <h2 id="help-title">Too low or too high?</h2>
+    <div class="two">
+      <section>
+        <svg id="pic-tuner" viewBox="-7 0 134 100" aria-hidden="true"></svg>
+        <h3>A little out: the fine tuner</h3>
+        <ul>
+          <li>The small screw for each string, on the tailpiece by your chin.</li>
+          <li><b>Too low:</b> turn it right, clockwise.</li>
+          <li><b>Too high:</b> turn it left, anticlockwise.</li>
+          <li>It can take a whole turn or two before you hear a change.</li>
+          <li>Screwed all the way in? Turn it back out, then use the peg.</li>
+        </ul>
+      </section>
+      <section>
+        <svg id="pic-peg" viewBox="-7 0 134 100" aria-hidden="true"></svg>
+        <h3>Far out: the peg</h3>
+        <ul>
+          <li>Follow the string up to see which peg it winds around.</li>
+          <li><b>Too low:</b> turn it up, towards the scroll.</li>
+          <li><b>Too high:</b> turn it down, away from the scroll.</li>
+          <li>Small moves: an eighth of a turn is a lot.</li>
+          <li>Push the peg in as you turn, or it slips back.</li>
+        </ul>
+      </section>
+    </div>
+    <section>
+      <h3>Getting it exact</h3>
+      <ul>
+        <li>Come up to the note from below. If you go too high, loosen it and come up again.</li>
+        <li>Use the bow, not your finger. A plucked string usually starts high and then sinks.</li>
+        <li>Bow lightly, in one long stroke. A heavy bow can move the note by 10 cents.</li>
+        <li>Tune A first, then D, G and E. Then go round once more: tightening one string can loosen the others a little.</li>
+        <li>After using a peg, look at the bridge. It should stand straight, not lean.</li>
+        <li>If a peg is stuck or keeps slipping, do not force it. A teacher or a violin shop can put it right.</li>
+      </ul>
+    </section>
+    <button type="submit" id="close-help" class="main">Back to the tuner</button>
   </form>
 </dialog>
 <script type="module" src="app.js"></script>

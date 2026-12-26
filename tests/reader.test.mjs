@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Reader, advice, cents, targets, NAMES } from '../reader.js';
+import { Reader, guide, verdict, cents, targets, NAMES } from '../reader.js';
 import { bow, join, listen, quiet, random } from './helpers.mjs';
 
 const T = targets(440, 'fifths');
@@ -22,8 +22,8 @@ test('each string is recognised, and the number is right to a fifth of a cent', 
       assert.equal(v.string, name);
       assert.ok(Math.abs(v.cents - off) < 0.2, `${name} ${off}: ${v.cents}`);
       assert.equal(v.inTune, false);
-      assert.equal(advice(v).turn, off < 0 ? 1 : -1);
-      assert.match(advice(v).word, off < 0 ? /low/ : /high/);
+      assert.equal(guide(v).turn, off < 0 ? 1 : -1);
+      assert.match(verdict(v), off < 0 ? /low/ : /high/);
     }
   }
 });
@@ -62,7 +62,8 @@ test('a wavering bow: the number is the middle of the note, and the advice is ab
   const v = last(listen(bow(2.4, (t) => up(T.A, 5 + 9 * Math.sin(2 * Math.PI * 1.6 * t)))));
   assert.ok(Math.abs(v.cents - 5) < 6, `${v.cents}`);
   assert.equal(v.steady, false);
-  assert.match(advice(v).todo, /bow/);
+  assert.equal(guide(v).tool, 'bow');
+  assert.match(guide(v).what, /Bow more lightly/);
 });
 
 test('far from every string it asks, and a tap on the string settles it', () => {
@@ -71,12 +72,15 @@ test('far from every string it asks, and a tap on the string settles it', () => 
   assert.equal(v.state, 'which');
   const told = last(listen(bow(2, () => low), new Reader({ a: 440, tuning: 'fifths', only: 'D' })));
   assert.deepEqual([told.state, told.string, Math.round(told.cents)], ['note', 'D', -330]);
-  assert.match(advice(told).todo, /Tighten D with the peg/);
+  assert.equal(guide(v).what, 'Tap the string you are playing');
+  assert.equal(guide(told).what, 'Turn the D peg up, to the scroll');
 });
 
 test('far too high is said loudly, because the string could snap', () => {
   const v = last(listen(bow(2, () => up(T.E, 150))));
-  assert.match(advice(v).todo, /Loosen E now.*snap/);
+  assert.deepEqual([guide(v).tool, guide(v).turn], ['peg', -1]);
+  assert.match(guide(v).what, /Loosen E first.*snap/);
+  assert.doesNotMatch(guide(v).how, /up/);
 });
 
 test('hiss, silence and a gliding voice give no reading', () => {
@@ -91,4 +95,64 @@ test('hiss, silence and a gliding voice give no reading', () => {
 test('another A moves all four strings', () => {
   const v = last(listen(bow(2, () => 663), new Reader({ a: 442, tuning: 'fifths', only: null })));
   assert.deepEqual([v.string, v.inTune], ['E', true]);
+});
+
+// ---- what to do with your hands ----
+const note = (string, off, more) => ({ state: 'note', string, cents: off, steady: true, inTune: false, done: { G: false, D: false, A: false, E: false }, ...more });
+
+test('a little out: the fine tuner, right to go up and left to come down', () => {
+  for (const s of NAMES) {
+    const low = guide(note(s, -15));
+    const high = guide(note(s, 15));
+    assert.deepEqual([low.tool, low.turn, low.what], ['tuner', 1, `Turn the ${s} fine tuner right`]);
+    assert.deepEqual([high.tool, high.turn, high.what], ['tuner', -1, `Turn the ${s} fine tuner left`]);
+    assert.match(low.how, /, clockwise/);
+    assert.match(high.how, /, anticlockwise/);
+  }
+  assert.match(guide(note('A', -40)).how, /full turn/);
+  assert.match(guide(note('A', -4)).how, /touch/);
+});
+
+test('far out: the peg, up to the scroll to tighten and down from it to loosen', () => {
+  for (const s of NAMES) {
+    assert.deepEqual([guide(note(s, -80)).tool, guide(note(s, -80)).turn, guide(note(s, 80)).turn], ['peg', 1, -1]);
+    assert.match(guide(note(s, -80)).what, /up, to the scroll/);
+    assert.match(guide(note(s, 80)).what, /down, from the scroll/);
+  }
+  assert.match(guide(note('E', -80)).how, /snaps easily/);
+});
+
+test('with a fine tuner on E only, the other strings use the peg even for a little', () => {
+  for (const s of ['G', 'D', 'A']) assert.equal(guide(note(s, -15), 'e').tool, 'peg');
+  assert.equal(guide(note('E', -15), 'e').tool, 'tuner');
+});
+
+test('the words and the picture never disagree about the direction', () => {
+  for (const tuners of ['all', 'e']) {
+    for (const s of NAMES) {
+      for (let c = -300; c <= 300; c += 7) {
+        const g = guide(note(s, c), tuners);
+        if (Math.abs(c) <= 2) continue;
+        assert.equal(g.turn, c < 0 ? 1 : -1, `${s} ${c}`);
+        const text = `${g.what} ${g.how}`;
+        assert.doesNotMatch(text, c < 0 ? /\bleft\b|anticlockwise|down,|Loosen/ : /\bright\b|, clockwise|up, to/, `${s} ${c}: ${text}`);
+      }
+    }
+  }
+});
+
+test('the advice stays while the bow is down and the hands are busy, and goes with the next note', () => {
+  const reader = new Reader({ a: 440, tuning: 'fifths', only: null });
+  const views = listen(join(bow(1.5, () => up(T.A, -30)), quiet(20), bow(1.5, () => up(T.A, -6))), reader);
+  const pause = views.filter((v) => v.now > 4000 && v.now < 21000);
+  assert.ok(pause.length > 100 && pause.every((v) => v.fading && guide(v).what === 'Turn the A fine tuner right' && Math.abs(v.cents + 30) < 0.3));
+  assert.ok(Math.abs(last(views).cents + 6) < 0.3 && !last(views).fading);
+});
+
+test('it says what comes next: A, D, G, E, and A once more', () => {
+  const done = (...list) => Object.fromEntries(NAMES.map((n) => [n, list.includes(n)]));
+  const rest = (d) => guide({ state: 'quiet', string: null, done: d }).what;
+  assert.deepEqual([rest(done()), rest(done('A')), rest(done('A', 'D')), rest(done('A', 'D', 'G')), rest(done(...NAMES))],
+    ['Play the open A string', 'Now play D', 'Now play G', 'Now play E', 'Play A once more']);
+  assert.equal(guide(note('A', 0.4, { inTune: true, done: done('A') })).how, 'Next, play D.');
 });

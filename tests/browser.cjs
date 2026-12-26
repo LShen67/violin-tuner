@@ -59,11 +59,11 @@ function wav(file, x, rate) {
     const t = {
       page, context,
       view: () => page.evaluate(() => window.tuner.view),
-      words: () => page.evaluate(() => ['word', 'todo', 'number'].map((id) => document.getElementById(id).textContent).join(' | ')),
+      words: () => page.evaluate(() => ['word', 'todo-what', 'todo-how', 'number'].map((id) => document.getElementById(id).textContent).join(' | ')),
       until: (test) => page.waitForFunction(test),
       shot: async (as) => { if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `${as}.png`) }); },
       fits: async () => check(`${name}: everything fits, nothing scrolls`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight
-        && ['say', 'stage'].every((id) => document.getElementById(id).scrollHeight <= document.getElementById(id).clientHeight + 1)
+        && ['say', 'stage', 'guide'].every((id) => document.getElementById(id).scrollHeight <= document.getElementById(id).clientHeight + 1)
         && document.querySelector('nav').getBoundingClientRect().bottom <= innerHeight + 0.5)),
     };
     try {
@@ -86,7 +86,17 @@ function wav(file, x, rate) {
       const v = await t.view();
       check('A, 24 cents low, is read as exactly that', v.string === 'A' && Math.abs(v.cents + 24) < 0.25, `${v.cents.toFixed(2)}; ${await t.words()}`);
       await t.fits();
+      check('it says what to turn and which way', /Turn the A fine tuner right/.test(await t.words()));
       await t.shot('low');
+      await t.page.click('#guide');
+      check('a tap on the advice shows how to do it', await t.page.isVisible('#pic-peg') && /towards the scroll/.test(await t.page.textContent('#help')));
+      await t.shot('help');
+      await t.page.click('#close-help');
+      await t.page.click('#open-settings');
+      await t.page.click('#tuners-e');
+      await t.page.click('#close-settings');
+      check('with a fine tuner on E only, it is the peg', /Turn the A peg up/.test(await t.words()), await t.words());
+      await t.shot('peg');
       await t.page.click('#open-settings');
       await t.shot('settings');
       await t.page.click('#a-less');
@@ -95,7 +105,7 @@ function wav(file, x, rate) {
       await t.page.waitForTimeout(1200);
       check('another A moves the reading', Math.abs((await t.view()).cents + 20.06) < 0.3, (await t.view()).cents.toFixed(2));
       await t.page.reload();
-      check('the settings are remembered', (await t.page.textContent('#a-now')) === '439' && await t.page.isChecked('#tuning-piano'));
+      check('the settings are remembered', (await t.page.textContent('#a-now')) === '439' && await t.page.isChecked('#tuning-piano') && await t.page.isChecked('#tuners-e'));
     }),
     run('in tune', 'good', PHONE, async (t) => {
       await t.page.click('#start');
@@ -130,7 +140,7 @@ function wav(file, x, rate) {
       await t.page.click('#start');
       await t.until(() => window.tuner.view.state === 'note');
       await t.page.waitForTimeout(500);
-      check('much too high is a warning', /Loosen E now/.test(await t.words()), await t.words());
+      check('much too high is a warning', /Loosen E first/.test(await t.words()), await t.words());
       await t.fits();
       await t.shot('snap');
     }),

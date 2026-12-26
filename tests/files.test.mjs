@@ -14,7 +14,7 @@ test('everything the page asks for is on the list, and nothing comes from anothe
   const asked = [...page.matchAll(/(?:href|src)="([^"#]+)"/g), ...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]);
   const icons = JSON.parse(readFileSync(root + 'manifest.webmanifest', 'utf8')).icons.map((i) => i.src);
   for (const f of [...asked, ...icons]) assert.ok(have.has(f), `${f} is missing`);
-  for (const f of ['app.js', 'reader.js', 'pitch.js']) {
+  for (const f of ['app.js', 'reader.js', 'pitch.js', 'pictures.js']) {
     for (const [, from] of readFileSync(root + f, 'utf8').matchAll(/^import .* from '\.\/(.+)';$/gm)) assert.ok(have.has(from));
   }
 });

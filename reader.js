@@ -8,6 +8,7 @@ const HOLD = 700;                      // ms it must stay in tune to count
 const AVERAGE = 700;                   // ms of sound behind the number on the screen: a bow stroke wavers
 const MEMORY = 1300;                   // ms looked back to see whether the note is steady
 const KEEP = 1600;                     // ms the last number stays when the sound stops
+const KEEP_ADVICE = 60000;             // ms it stays when there is something to turn: both hands are busy then
 const CLEAR = 0.85;                    // how clean a sound must be to count
 const LOST = 220;                      // cents: further from every string than this, only the player knows which one it is
 
@@ -78,7 +79,7 @@ export class Reader {
 
     if (fresh.length < 3) {
       this.inSince = null;
-      if (this.last && now - this.last.at <= KEEP) return { ...this.last.view, justDone: false, fading: true, done: { ...this.done } };
+      if (this.last && now - this.last.at <= (this.last.view.inTune ? KEEP : KEEP_ADVICE)) return { ...this.last.view, justDone: false, fading: true, done: { ...this.done } };
       this.inTune = false;
       return this.view('quiet');
     }
@@ -153,21 +154,52 @@ export class Reader {
   }
 }
 
-/** The words for a view: what is wrong, and what to do about it. */
-export function advice(view) {
-  if (view.state === 'which') return { word: 'Which string?', todo: 'This note is far from all four. Tap the string you are playing.', turn: 0 };
+/** The word for a view, big enough to read from a music stand. */
+export function verdict(view) {
+  if (view.state === 'which') return 'Which string?';
+  if (view.state !== 'note') return ORDER.every((n) => view.done[n]) ? 'All four in tune' : 'Listening';
+  if (view.inTune) return 'In tune';
+  const c = view.cents;
+  if (Math.abs(c) <= IN_TUNE) return 'Hold it';
+  return `${Math.abs(c) > 50 ? 'Much too' : Math.abs(c) > 10 ? 'Too' : 'A little'} ${c < 0 ? 'low' : 'high'}`;
+}
+
+const ORDER = ['A', 'D', 'G', 'E'];                       // the usual order: A first, because the others are set by it
+const FINE = 50;                                          // cents: up to here the fine tuner, beyond it the peg
+
+/**
+ * What to do with your hands.
+ * tuners: 'all' when every string has a fine tuner (the small screws on the tailpiece), 'e' when only the E string has.
+ * -> { tool, string, turn, what, how }   tool: 'tuner', 'peg', 'bow' or 'done'. turn: 1 tightens, -1 loosens.
+ */
+export function guide(view, tuners = 'all') {
+  const say = (tool, string, turn, what, how) => ({ tool, string, turn, what, how });
+  if (view.state === 'which') return say('bow', null, 0, 'Tap the string you are playing', 'This note is far from all four, so the tuner cannot tell.');
+  const next = ORDER.find((n) => !view.done[n]);
   if (view.state !== 'note') {
-    return view.string
-      ? { word: `Play ${view.string}`, todo: 'One long, light bow stroke.', turn: 0 }
-      : { word: 'Play a string', todo: 'One long, light bow stroke. Start with A.', turn: 0 };
+    if (view.string) return say('bow', view.string, 0, `Play the open ${view.string} string`, 'One long, light bow stroke.');
+    if (!next) return say('bow', 'A', 0, 'Play A once more', 'Tuning one string can move the others a little.');
+    return say('bow', next, 0, next === 'A' ? 'Play the open A string' : `Now play ${next}`, 'One long, light bow stroke. No fingers on the strings.');
   }
+
   const c = view.cents;
   const s = view.string;
-  if (view.inTune) return { word: 'In tune', todo: view.steady ? `${s} is right.` : `${s} is right. Try a lighter bow to be sure.`, turn: 0 };
-  if (Math.abs(c) <= IN_TUNE) return { word: 'Hold it', todo: 'Keep the bow moving.', turn: 0 };
-  const size = Math.abs(c) > 50 ? 'Much too' : Math.abs(c) > 10 ? 'Too' : 'A little';
-  if (c > 100) return { word: 'Much too high', todo: `Loosen ${s} now. Tightening it more could snap it.`, turn: -1 };
-  const todo = !view.steady && Math.abs(c) < 12 ? 'The note is moving. Use a lighter, slower bow.'
-    : `${c < 0 ? 'Tighten' : 'Loosen'} ${s}${Math.abs(c) > 50 ? ' with the peg' : Math.abs(c) > 10 ? '' : ', just a touch'}.`;
-  return { word: `${size} ${c < 0 ? 'low' : 'high'}`, todo, turn: c < 0 ? 1 : -1 };
+  const away = Math.abs(c);
+  if (view.inTune) {
+    return say('done', s, 0, `${s} is right. Leave it.`, !view.steady ? 'Try once more with a lighter bow, to be sure.' : next ? `Next, play ${next}.` : 'All four are done. Play A once more to check.');
+  }
+  if (away <= IN_TUNE) return say('bow', s, 0, 'Keep the bow moving', 'It looks right. Hold the note for a second.');
+  if (!view.steady && away < 12) return say('bow', s, 0, 'Bow more lightly', 'The note is moving. A slow, light bow shows where it really is.');
+
+  const up = c < 0;
+  if (away <= FINE && (tuners === 'all' || s === 'E')) {
+    const much = away > 20 ? 'About one full turn' : away > 8 ? 'About half a turn' : 'Just a touch';
+    return say('tuner', s, up ? 1 : -1, `Turn the ${s} fine tuner ${up ? 'right' : 'left'}`, `${much}, ${up ? 'clockwise' : 'anticlockwise'}. Then play ${s} again.`);
+  }
+  if (c > 100) return say('peg', s, -1, `Loosen ${s} first. It could snap.`, `Turn the ${s} peg down, away from the scroll.`);
+  const how = away <= FINE ? 'A hair at a time. Push the peg in as you turn.'
+    : s === 'E' && up ? 'Tiny turns: E snaps easily. Push the peg in as you turn.'
+      : up ? 'An eighth of a turn at most. Push the peg in as you turn.'
+        : 'Go just below the note, then come back up. Push the peg in.';
+  return say('peg', s, up ? 1 : -1, `Turn the ${s} peg ${up ? 'up, to the scroll' : 'down, from the scroll'}`, how);
 }

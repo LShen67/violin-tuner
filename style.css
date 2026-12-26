@@ -16,7 +16,7 @@
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; }
 body { margin: 0; background: var(--ebony); color: var(--bone); font: 500 16px/1.4 Instrument, system-ui, sans-serif; overflow: hidden; -webkit-text-size-adjust: 100%; }
-#app { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+#app { height: 100%; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
 p, h1, h2 { margin: 0; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -28,11 +28,10 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 h1 { font: 700 18px/1.2 Caslon, Georgia, serif; }
 #open-settings { border-width: 1.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-#say { padding: 4px 16px 14px; text-align: center; height: clamp(136px, 23vh, 200px); display: grid; align-content: center; gap: 4px; transition: background-color .25s; }
+#say { padding: 4px 16px 14px; text-align: center; height: clamp(84px, 15vh, 150px); display: grid; align-content: center; gap: 4px; transition: background-color .25s; }
 #word { font: 700 clamp(34px, min(11vw, 8vh), 68px)/1.05 Caslon, Georgia, serif; }
-#todo { font-size: clamp(16px, 2.4vh, 21px); color: var(--dim); min-height: 1.4em; }
-.tuned header, .tuned #say, .tuned nav { background: var(--green); }
-.tuned #todo, .tuned #number, .tuned #mode { color: var(--bone); }
+.tuned header, .tuned #say, .tuned #guide, .tuned nav { background: var(--green); }
+.tuned #todo-how, .tuned #number, .tuned #mode { color: var(--bone); }
 .tuned #strings button:not([aria-pressed="true"]) { background: #0a5a3a; border-color: #0a5a3a; }
 .tuned #strings button.now { border-color: var(--bone); }
 .tuned #strings .tick { border-color: var(--bone); }
@@ -42,6 +41,15 @@ h1 { font: 700 18px/1.2 Caslon, Georgia, serif; }
 #number { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--bright); min-height: 1.4em; }
 #start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--bone); color: var(--ebony); border-color: var(--bone); font-size: 20px; font-weight: 700; min-height: 60px; padding: 10px 30px; white-space: nowrap; box-shadow: 0 6px 24px rgba(0, 0, 0, .45); }
 #start[hidden] { display: none; }
+
+/* What to do with your hands: a picture and two lines. Always the same height, so nothing jumps while you play. */
+#guide { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; height: 104px; padding: 6px calc(16px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left)); border: 0; border-radius: 0; background: var(--ebony-2); text-align: left; line-height: 1.25; transition: background-color .25s; }
+#guide:active { transform: none; }
+#guide:focus-visible { outline-offset: -4px; }
+#guide svg { width: 112px; height: 90px; display: block; }
+#guide b { display: block; font-size: clamp(17px, 4.9vw, 21px); font-weight: 700; margin-bottom: 3px; }
+#todo-how { font-size: 15px; color: var(--dim); }
+@media (min-width: 700px) { #guide { justify-content: center; grid-template-columns: 112px minmax(0, 400px); } }
 
 nav { transition: background-color .25s; background: var(--ebony); padding: 12px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); }
 #strings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; max-width: 520px; margin: 0 auto; }
@@ -58,12 +66,17 @@ nav { transition: background-color .25s; background: var(--ebony); padding: 12px
 
 /* Sideways phones: words and strings beside the violin. */
 @media (orientation: landscape) and (max-height: 520px) {
-  #app { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.1fr); }
+  #app { grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1.15fr) minmax(0, 1fr); }
   header { grid-area: 1 / 1; }
   #say { grid-area: 2 / 1; height: auto; padding-block: 0; }
-  nav { grid-area: 3 / 1; padding-block: 6px calc(8px + env(safe-area-inset-bottom)); }
-  #stage { grid-area: 1 / 2 / 4 / 3; }
-  #strings button { min-height: 48px; font-size: 24px; }
+  #guide { grid-area: 3 / 1; height: 88px; grid-template-columns: 96px minmax(0, 1fr); }
+  #guide svg { width: 96px; height: 77px; }
+  #guide b { font-size: 17px; }
+  #todo-how { font-size: 14px; }
+  #word { font-size: 34px; }
+  nav { grid-area: 4 / 1; padding-block: 8px calc(6px + env(safe-area-inset-bottom)); }
+  #stage { grid-area: 1 / 2 / 5 / 3; }
+  #strings button { min-height: 44px; font-size: 22px; }
   #below { margin-top: 6px; }
   #mode { font-size: 14px; }
 }
@@ -85,10 +98,11 @@ input[type="radio"] { flex: none; width: 22px; height: 22px; margin: 2px 0 0; ac
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 td { padding: 4px 0; text-align: center; }
 td b { font: 700 20px/1.2 Caslon, Georgia, serif; display: block; }
-summary { font-weight: 700; min-height: 44px; display: flex; align-items: center; cursor: pointer; }
-summary::before { content: "+"; width: 24px; font-size: 22px; }
-details[open] summary::before { content: "−"; }
+#help { width: min(680px, calc(100vw - 24px)); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+.two svg { width: 100%; max-width: 230px; height: auto; display: block; margin: 0 auto 8px; background: var(--ebony-2); border-radius: 14px; }
+h3 { margin: 0 0 6px; font: 700 18px/1.25 Instrument, system-ui, sans-serif; }
 ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
 .small { font-size: 14px; color: #5d473b; }
 .main { background: var(--varnish-deep); border-color: var(--varnish-deep); color: var(--bone); font-weight: 700; }
-@media (prefers-reduced-motion: reduce) { header, #say, nav { transition: none; } }
+@media (prefers-reduced-motion: reduce) { header, #say, #guide, nav { transition: none; } }

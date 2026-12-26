@@ -1,7 +1,8 @@
 // Violin tuner: the page. Microphone in, bead out. The listening is in pitch.js and the judging in reader.js.
 
 import { PitchFinder } from './pitch.js';
-import { Reader, advice, targets, NAMES } from './reader.js';
+import { Reader, verdict, guide, targets, NAMES } from './reader.js';
+import { picture } from './pictures.js';
 
 const LOOK = 8192;                     // samples behind each look: about a sixth of a second
 const EVERY = 50;                      // ms between looks
@@ -11,18 +12,19 @@ const A_HIGH = 446;
 const $ = (id) => document.getElementById(id);
 
 // ---- what is remembered on this device ----
-const settings = { a: 440, tuning: 'fifths' };
+const settings = { a: 440, tuning: 'fifths', tuners: 'all' };
 try {
   const kept = JSON.parse(localStorage.getItem(SAVED)) || {};
   if (kept.a >= A_LOW && kept.a <= A_HIGH) settings.a = Math.round(kept.a);
   if (kept.tuning === 'piano') settings.tuning = 'piano';
+  if (kept.tuners === 'e') settings.tuners = 'e';
 } catch (err) { /* the usual settings, then */ }
 const keep = () => { try { localStorage.setItem(SAVED, JSON.stringify(settings)); } catch (err) { /* only a convenience */ } };
 
 const reader = new Reader({ ...settings, only: null });
 let view = reader.view('quiet');
 let running = false;
-let problem = '';
+let problem = null;                    // [what to do, more about it]
 
 // ---- the picture: the front of a violin, drawn to fit ----
 const NS = 'http://www.w3.org/2000/svg';
@@ -142,14 +144,20 @@ let saidAt = 0;
 
 function paint() {
   const heard = view.state === 'note';
-  const all = NAMES.every((n) => view.done[n]);
-  let say = advice(view);
-  if (tone) say = { word: `This is ${tone.name}`, todo: `${tone.hz.toFixed(1)} Hz. Match it by ear, then stop it to use the tuner.` };
-  else if (problem) say = { word: 'No microphone', todo: problem };
-  else if (!running) say = { word: 'Ready', todo: 'Tap Start, then play one open string.' };
-  else if (view.state === 'quiet' && all && !reader.only) say = { word: 'All four in tune', todo: 'Play A once more to check it has not moved.' };
-  text('word', say.word);
-  text('todo', say.todo);
+  let word = verdict(view);
+  let help = guide(view, settings.tuners);
+  const other = (w, what, how) => { word = w; help = { tool: 'bow', string: null, turn: 0, what, how }; };
+  if (tone) other(`This is ${tone.name}`, 'Match it by ear', `${tone.hz.toFixed(1)} Hz. Stop it to use the tuner again.`);
+  else if (problem) other('No microphone', problem[0], problem[1]);
+  else if (!running) other('Ready', 'Tap Start, then play one open string', 'Tap here to see how pegs and fine tuners work.');
+  text('word', word);
+  text('todo-what', help.what);
+  text('todo-how', help.how);
+  const key = `${help.tool}${help.string}${help.turn}`;
+  if ($('how').dataset.key !== key) {
+    $('how').dataset.key = key;
+    $('how').innerHTML = picture(help.tool, help.string, help.turn);
+  }
   $('app').classList.toggle('tuned', heard && view.inTune && !tone);
 
   const c = view.cents;
@@ -164,7 +172,7 @@ function paint() {
     b.setAttribute('aria-pressed', String(reader.only === n));
     b.setAttribute('aria-label', `${n} string${view.done[n] ? ', in tune' : ''}`);
   }
-  text('mode', reader.only ? `Only listening for ${reader.only}. Tap ${reader.only} again for all.` : 'Finds the string by itself. Tap to pick one.');
+  text('mode', reader.only ? `Only listening for ${reader.only}. Tap ${reader.only} again for all.` : 'Finds the string itself. Tap one to choose it.');
   const ref = tone ? tone.name : reader.only || (show && view.string) || 'A';
   text('hear', tone ? `Stop ${ref}` : `Hear ${ref}`);
   $('hear').setAttribute('aria-pressed', String(!!tone));
@@ -172,7 +180,7 @@ function paint() {
 
   // For a screen reader: only when the words change, and not more than every second and a half.
   if (performance.now() - saidAt > 1500) {
-    const words = running ? `${show ? view.string + '. ' : ''}${say.word}. ${say.todo}` : '';
+    const words = running ? `${show ? view.string + '. ' : ''}${word}. ${help.what}. ${help.how}` : '';
     if ($('live').textContent !== words) {
       $('live').textContent = words;
       saidAt = performance.now();
@@ -215,9 +223,9 @@ let lookedAt = 0;
 let lock = null;
 
 const TROUBLE = {
-  NotAllowedError: 'This page may not use it. Allow the microphone, or open this page in Chrome or Safari, not inside another app.',
-  NotFoundError: 'This device has no microphone that the page can use.',
-  NotReadableError: 'Another app is using it. Close that app and try again.',
+  NotAllowedError: ['Allow the microphone, then tap Start', 'Inside another app? Open this page in Chrome or Safari.'],
+  NotFoundError: ['No microphone was found', 'This device has none that the page can use.'],
+  NotReadableError: ['Another app is using it', 'Close that app and tap Start again.'],
 };
 
 function context() {
@@ -226,7 +234,7 @@ function context() {
 }
 
 async function start() {
-  problem = '';
+  problem = null;
   quietTone();
   $('start').disabled = true;
   try {
@@ -241,13 +249,13 @@ async function start() {
     const analyser = new AnalyserNode(ctx, { fftSize: LOOK });
     source.connect(filter('highpass', 150)).connect(filter('highpass', 150)).connect(filter('lowpass', 3500)).connect(analyser);
     ear = { source, analyser, finder: new PitchFinder(LOOK, ctx.sampleRate), samples: new Float32Array(LOOK), from: performance.now() + (LOOK / ctx.sampleRate) * 1000 };
-    stream.getAudioTracks()[0].addEventListener('ended', () => stop('The microphone was switched off.'));
+    stream.getAudioTracks()[0].addEventListener('ended', () => stop(['The microphone was switched off', 'Tap Start to go on.']));
     reader.clear();
     running = true;
     stayAwake();
   } catch (err) {
     letGo();
-    problem = TROUBLE[err.name] || 'It did not start. Please try again.';
+    problem = TROUBLE[err.name] || ['It did not start', 'Please tap Start again.'];
   }
   $('start').disabled = false;
   view = reader.view('quiet');
@@ -265,7 +273,7 @@ function stop(why) {
   if (!running) return;
   letGo();
   running = false;
-  problem = why || '';
+  problem = why || null;
   reader.clear();
   view = reader.view('quiet');
   if (lock) lock.release().catch(() => {});
@@ -339,6 +347,7 @@ function showSettings() {
   $('a-less').disabled = settings.a <= A_LOW;
   $('a-more').disabled = settings.a >= A_HIGH;
   $('tuning-' + settings.tuning).checked = true;
+  $('tuners-' + settings.tuners).checked = true;
   const t = targets(settings.a, settings.tuning);
   $('hertz').innerHTML = `<tr>${NAMES.map((n) => `<td><b>${n}</b>${t[n].toFixed(2)} Hz</td>`).join('')}</tr>`;
 }
@@ -356,6 +365,24 @@ $('open-settings').addEventListener('click', () => { showSettings(); $('settings
 $('a-less').addEventListener('click', () => change({ a: Math.max(A_LOW, settings.a - 1) }));
 $('a-more').addEventListener('click', () => change({ a: Math.min(A_HIGH, settings.a + 1) }));
 for (const kind of ['fifths', 'piano']) $('tuning-' + kind).addEventListener('change', () => change({ tuning: kind }));
+for (const which of ['all', 'e']) {
+  $('tuners-' + which).addEventListener('change', () => {
+    settings.tuners = which;
+    keep();
+    paint();
+  });
+}
+$('guide').addEventListener('click', () => {
+  // The pictures show the string and the direction you are at now; otherwise A, going up.
+  const now = view.state === 'note' && !view.inTune ? guide(view, settings.tuners) : null;
+  const string = (now && now.string) || reader.only || 'A';
+  const turn = (now && now.turn) || 1;
+  $('pic-tuner').innerHTML = picture('tuner', string, turn);
+  $('pic-peg').innerHTML = picture('peg', string, turn);
+  $('help').showModal();
+  $('help').scrollTop = 0;
+});
+$('help').addEventListener('click', (ev) => { if (ev.target === $('help')) $('help').close(); });
 $('again').addEventListener('click', () => { reader.restart(); view = reader.view('quiet'); $('settings').close(); paint(); });
 $('settings').addEventListener('click', (ev) => { if (ev.target === $('settings')) $('settings').close(); });
 
