@@ -15,11 +15,21 @@ It is a web page. It works in Chrome and Safari, can be added to the Home Screen
 
 The directions come from [Violin For Dummies](https://www.dummies.com/article/academics-the-arts/music/instruments/violin-fiddle/working-the-violins-pegs-and-fine-tuners-143279) and [Violin Online](https://violinonline.com/tuning.htm), the order of the pegs from [Violinspiration](https://violinspiration.com/how-to-tune-a-violin-with-the-pegs/).
 
+## Songs, for someone who has never played
+
+The second tab has five easy tunes: Hot Cross Buns, Mary Had a Little Lamb, Twinkle, Ode to Joy and Jingle Bells. For each note it shows which string to bow and which finger presses it.
+
+- **It waits for you.** "Listen to me" goes on by itself when the right note has sounded, so both hands stay on the violin. A note within 40 cents is good enough here. It does not judge the rhythm.
+- It says when a finger is too low or too high, and which way to slide it. It can also play one note, or the whole tune, slowly.
+- All tunes use one hand shape: finger 1 is a whole tone above the open string, 2 another whole tone, 3 a semitone more ([Violin For Dummies](https://www.dummies.com/article/academics-the-arts/music/instruments/violin-fiddle/how-to-place-your-left-hand-fingers-properly-to-play-the-fiddle-146274/)). The centimetres are worked out from that, for a string of 32.8 cm.
+- The finger numbers were compared with [Meadowlark Violin Studio](https://meadowlarkviolin.squarespace.com/violinblog/easiest-violin-songs-ever-free-violin-tab-music). Its finger 4 on the D string is the open A here: the same note, and easier.
+
 ## How exact is it?
 
 - Made-up notes with a known pitch, with hiss added: within a quarter of a cent (`tests/pitch.test.mjs`).
 - Thirteen recordings of single violin strings, bowed and plucked, from the [University of Iowa](https://theremin.music.uiowa.edu/MISviolin2012.html): the right string every time. Next to a second method (fitting the overtones in the spectrum), the typical difference on the bowed strings was 0.2 cents or less. The recordings are not in this repository.
 - Played through the whole tuner with the A set to match each string, 8 of the 9 bowed strokes were called in tune (the other was a loud stroke of one second). Set 5 cents or more off, none was.
+- The five songs, put together from single bowed notes of the same University of Iowa set (soft and medium, short and long, with short and longer stops): followed to the end in 40 of 40 runs. A beginner's bow is rougher than that.
 - In those recordings a loud bow stroke moved the pitch by 10 cents or more, and a soft one stayed within about 2 cents either way. The bow matters more than the tuner.
 
 ## How it works
@@ -29,6 +39,8 @@ The directions come from [Violin For Dummies](https://www.dummies.com/article/ac
 | `pitch.js` | Finds the pitch: McLeod and Wyvill's normalised square difference (2005), then sharpened over many cycles of the string |
 | `reader.js` | Which string, how far off, is it steady, is it done; and what to turn, which way |
 | `pictures.js` | The small pictures of the pegs, the fine tuners and the bow |
+| `songs.js` | The tunes, and following someone who plays one |
+| `play.js` | The Songs tab |
 | `app.js` | The microphone, the picture, the reference note, the settings |
 | `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |
 

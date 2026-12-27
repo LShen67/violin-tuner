@@ -15,7 +15,11 @@
 <body>
 <div id="app">
   <header>
-    <h1>Violin tuner</h1>
+    <h1 class="unseen">Violin tuner</h1>
+    <div id="tabs" role="group" aria-label="Pages">
+      <button type="button" id="tab-tuner" aria-pressed="true">Tuner</button>
+      <button type="button" id="tab-songs" aria-pressed="false">Songs</button>
+    </div>
     <button type="button" id="open-settings" aria-haspopup="dialog">A = <span id="a-now">440</span> Hz</button>
   </header>
 
@@ -42,6 +46,39 @@
       <button type="button" id="hear" aria-pressed="false">Hear A</button>
     </div>
   </nav>
+
+  <section id="songs" aria-label="Songs" hidden>
+    <div id="songs-all">
+      <h2>Play a first song</h2>
+      <p>Tune your violin first. The easiest song is at the top.</p>
+      <div id="song-list"></div>
+      <button type="button" id="how-to" aria-haspopup="dialog">How to press and bow</button>
+    </div>
+    <div id="songs-one" hidden>
+      <div id="song-bar">
+        <button type="button" id="song-close">All songs</button>
+        <h2 id="song-name"></h2>
+      </div>
+      <div id="p-now">
+        <svg id="p-board" viewBox="0 0 150 210" aria-hidden="true"></svg>
+        <div>
+          <p id="p-what"></p>
+          <p id="p-how"></p>
+          <p id="p-times"></p>
+          <p id="p-then"></p>
+        </div>
+      </div>
+      <p id="p-say" role="status" aria-live="polite"></p>
+      <div id="score" aria-hidden="true"></div>
+      <div id="p-keys">
+        <button type="button" id="p-back">Back</button>
+        <button type="button" id="p-listen">Listen to me</button>
+        <button type="button" id="p-next">Next</button>
+        <button type="button" id="p-note">Hear this note</button>
+        <button type="button" id="p-song">Hear the song</button>
+      </div>
+    </div>
+  </section>
 </div>
 
 <dialog id="settings" aria-labelledby="set-title">
@@ -113,6 +150,21 @@
       </ul>
     </section>
     <button type="submit" id="close-help" class="main">Back to the tuner</button>
+  </form>
+</dialog>
+
+<dialog id="fingers" aria-labelledby="fingers-title">
+  <form method="dialog">
+    <h2 id="fingers-title">How to press and bow</h2>
+    <ul>
+      <li><b>One string at a time.</b> The finger presses a string, and the bow rubs that same string.</li>
+      <li><b>Finger numbers,</b> left hand: 1 is the index finger, 2 the middle, 3 the ring finger. The thumb has no number. 0 means no finger.</li>
+      <li><b>Where to press:</b> measure from the small ridge at the scroll end of the black board. On a full-size violin, finger 1 goes about 3.5 cm from it, finger 2 about 7 cm and finger 3 about 8 cm. On a smaller violin it is less.</li>
+      <li>Your ear decides, not the ruler. Tap <b>Hear this note</b> and match it. With Listen to me on, the page says when you are too high or too low.</li>
+      <li><b>Where to bow:</b> between the end of the black board and the bridge, straight across.</li>
+      <li><b>The notes in a song:</b> A2 is the A string with finger 2. A wider box is a longer note.</li>
+    </ul>
+    <button type="submit" id="close-fingers" class="main">Back to the songs</button>
   </form>
 </dialog>
 <script type="module" src="app.js"></script>

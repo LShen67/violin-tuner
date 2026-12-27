@@ -1,5 +1,5 @@
 // The whole app in a real browser, with made-up violin notes as its microphone. Needs Playwright with Chromium.
-// Run: node tests/browser.cjs        SHOTS=<folder> keeps pictures
+// Run: node tests/browser.cjs        SHOTS=<folder> keeps pictures, ONLY=<pattern> runs some of it
 'use strict';
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -36,6 +36,10 @@ function wav(file, x, rate) {
     waver: bow(25, (t) => up(440, 6 + 9 * Math.sin(10 * t))),
     tour: join(quiet(0.5), bow(2.6, () => 440), quiet(0.3), bow(2.6, () => 880 / 3), quiet(0.3), bow(2.6, () => 1760 / 9), quiet(0.3), bow(2.6, () => 660), quiet(8)),
   };
+  // Hot Cross Buns, with a stop after every note.
+  const { SONGS, pitch } = await import('../songs.js');
+  const { targets } = await import('../reader.js');
+  sounds.song = join(...SONGS[0].notes.flatMap((n) => [bow(0.5, () => pitch(targets(440, 'fifths'), n)), quiet(0.3)]), quiet(6));
   for (const name of Object.keys(sounds)) wav(path.join(dir, `${name}.wav`), sounds[name], RATE);
   let newer = false;                   // the host has a newer version of the app
   const server = http.createServer((q, r) => {
@@ -51,7 +55,8 @@ function wav(file, x, rate) {
   const { port } = server.address();
 
   async function run(name, sound, device, fn, { host = '127.0.0.1', before } = {}) {
-    const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(dir, `${sound}.wav`)}${sound === 'tour' ? '%noloop' : ''}`];
+    if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
+    const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(dir, `${sound}.wav`)}${['tour', 'song'].includes(sound) ? '%noloop' : ''}`];
     const browser = await chromium.launch({ args: sound ? args : [] });
     const context = await browser.newContext(device);
     const page = await context.newPage();
@@ -293,6 +298,88 @@ function wav(file, x, rate) {
         await t.page.waitForTimeout(60);
         const bad = await t.page.evaluate(everyText);
         check(`${w} x ${h}: every text fits, and the violin has room`, !bad.length, bad.slice(0, 3).join('; ') || undefined);
+      }
+    }),
+    run('a song', 'song', PHONE, async (t) => {
+      const at = () => t.page.evaluate(() => window.tuner.song);
+      await t.page.click('#tab-songs');
+      check('five songs to choose from', await t.page.locator('#song-list button').count() === 5);
+      await t.shot('songs');
+      await t.page.click('#how-to');
+      await t.shot('fingers');
+      await t.page.click('#close-fingers');
+      await t.page.click('#song-buns');
+      check('it says which string to bow and which finger to press', /Bow the A string.*finger 2, the middle/s.test(await t.page.textContent('#p-now')), await t.page.textContent('#p-now div'));
+      await t.shot('song');
+      await t.page.click('#p-next');
+      await t.page.click('#p-next');
+      check('Next goes on by hand', /No finger/.test(await t.page.textContent('#p-how')) && (await at()).step === 2);
+      await t.page.click('#p-back');
+      await t.page.click('#p-back');
+      await t.page.click('#p-song');
+      await t.page.waitForTimeout(1300);
+      check('the song is played, and the picture goes along', /finger 1/.test(await t.page.textContent('#p-how')) && (await at()).step === 0, await t.page.textContent('#p-how'));
+      await t.page.click('#p-song');
+      await t.page.click('#p-listen');
+      await t.page.waitForFunction(() => window.tuner.song.step >= 3);
+      await t.shot('song-playing');
+      await t.page.waitForFunction(() => window.tuner.song.finished, null, { timeout: 20000 });
+      check('played into the microphone, it is followed to the end', /Well done/.test(await t.page.textContent('#p-what')));
+      await t.shot('song-done');
+      await t.page.click('#p-listen');
+      check('Again starts at the beginning', (await at()).step === 0 && !(await at()).finished);
+      await t.page.click('#song-close');
+      check('leaving the song switches the microphone off', !(await t.page.evaluate(() => window.tuner.running)));
+      await t.page.click('#tab-tuner');
+      await t.page.click('#start');
+      await t.until(() => window.tuner.view.state !== 'quiet');
+      check('and the tuner still works', await t.page.isVisible('#violin'));
+      await t.fits();
+    }),
+    run('a song, left while it plays', 'low', PHONE, async (t) => {
+      await t.page.click('#tab-songs');
+      await t.page.click('#song-twinkle');
+      await t.page.click('#p-song');
+      await leave(t.page);
+      check('out of sight, the song stops', /Hear the song/.test(await t.page.textContent('#p-song')));
+      await t.page.click('#p-listen');
+      await t.until(() => window.tuner.running);
+      await t.page.click('#tab-tuner');
+      check('going to the tuner switches the microphone off', !(await t.page.evaluate(() => window.tuner.running)) && await t.page.isVisible('#start'));
+    }),
+    run('a song without a microphone', null, PHONE, async (t) => {
+      await t.page.click('#tab-songs');
+      await t.page.click('#song-ode');
+      await t.page.click('#p-listen');
+      await t.until(() => /microphone/.test(document.getElementById('p-say').textContent));
+      check('it says so, and can be tried again', await t.page.isEnabled('#p-listen'), await t.page.textContent('#p-say'));
+    }),
+    run('songs on every screen', null, box(320, 568), async (t) => {
+      await t.page.click('#tab-songs');
+      for (const [w, h] of [[320, 568], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [844, 390], [768, 1024], [1366, 768]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        const bad = [];
+        for (const id of ['buns', 'jingle']) {
+          await t.page.click(`#song-${id}`);
+          for (let k = 0; k < 6; k += 1) {
+            bad.push(...await t.page.evaluate(() => {
+              const $ = (x) => document.getElementById(x);
+              const out = [];
+              const now = $('p-now').getBoundingClientRect();
+              const words = $('p-now').querySelector('div').getBoundingClientRect();
+              if (words.height > now.height + 1) out.push(`words ${words.height} in ${now.height}`);
+              if ($('p-keys').getBoundingClientRect().bottom > innerHeight || document.documentElement.scrollWidth > innerWidth) out.push('too big');
+              if ($('p-board').getBoundingClientRect().height < 120) out.push(`the picture is only ${$('p-board').getBoundingClientRect().height} high`);
+              if ($('score').clientHeight < 45) out.push(`the notes have only ${$('score').clientHeight}`);
+              for (const b of document.querySelectorAll('#p-keys button, .note, header button')) if (b.scrollWidth > b.clientWidth + 1) out.push(`${b.textContent} is cut`);
+              return out;
+            }));
+            await t.page.click('#p-next');
+          }
+          if (id === 'jingle') await t.shot(`song-${w}`);
+          await t.page.click('#song-close');
+        }
+        check(`${w} x ${h}: a song fits`, !bad.length, [...new Set(bad)].slice(0, 4).join('; ') || undefined);
       }
     }),
     run('a new version', 'low', PHONE, async (t) => {

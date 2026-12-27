@@ -1,6 +1,6 @@
 // Violin tuner: works without the internet. The list below is written by tools/stamp.mjs whenever a file changes.
 // ---- written ----
-const VERSION = '5eaafebd21b3';
+const VERSION = 'fd1330fb385a';
 const FILES = [
   'app.js',
   'fonts/caslon-700.woff2',
@@ -13,7 +13,9 @@ const FILES = [
   'manifest.webmanifest',
   'pictures.js',
   'pitch.js',
+  'play.js',
   'reader.js',
+  'songs.js',
   'style.css',
 ];
 // ---- end ----

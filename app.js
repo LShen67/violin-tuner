@@ -3,8 +3,10 @@
 import { PitchFinder } from './pitch.js';
 import { Reader, verdict, guide, targets, NAMES } from './reader.js';
 import { picture } from './pictures.js';
+import { songsPage } from './play.js';
 
 const LOOK = 8192;                     // samples behind each look: about a sixth of a second
+const TAIL = 2048;
 const EVERY = 50;                      // ms between looks
 const SAVED = 'violin-tuner';
 const A_LOW = 415;
@@ -24,6 +26,7 @@ const keep = () => { try { localStorage.setItem(SAVED, JSON.stringify(settings))
 const reader = new Reader({ ...settings, only: null });
 let view = reader.view('quiet');
 let running = false;
+let tab = 'tuner';                     // or 'songs'
 let problem = null;                    // [what to do, more about it]
 
 // ---- the picture: the front of a violin, drawn to fit ----
@@ -142,6 +145,7 @@ const text = (id, words) => { if ($(id).textContent !== words) $(id).textContent
 let saidAt = 0;
 
 function paint() {
+  if (tab === 'songs') { songs.paint(); return; }
   const heard = view.state === 'note';
   let word = verdict(view);
   let help = guide(view, settings.tuners);
@@ -192,7 +196,7 @@ function paint() {
 const bead = { c: 0, i: 2, shown: 0 };
 let loud = 0;
 function move(now) {
-  if (!shape) return;
+  if (!shape || tab === 'songs') return;
   const on = view.state === 'note' && !tone;
   const i = on ? NAMES.indexOf(view.string) : bead.i;
   if (on && (i !== bead.i || bead.shown < 0.05)) bead.c = view.cents;
@@ -300,7 +304,7 @@ function stop(why) {
   view = reader.view('quiet');
   if (lock) lock.release().catch(() => {});
   lock = null;
-  if (audio && !tone) audio.suspend().catch(() => {});
+  if (audio && !tone && !songs.playing) audio.suspend().catch(() => {});
   paint();
 }
 
@@ -314,11 +318,18 @@ async function stayAwake() {
 
 function look(now) {
   if (!running || tone || now - lookedAt < EVERY || now < ear.from) return;
+  if (tab === 'songs' && !songs.listening) return;
   lookedAt = now;
   ear.analyser.getFloatTimeDomainData(ear.samples);
-  const found = ear.finder.find(ear.samples, ...reader.range());
+  const found = ear.finder.find(ear.samples, ...(tab === 'songs' ? [180, 1000] : reader.range()));
   loud = found.level;
   if (loud > 1e-5) soundAt = now;
+  if (tab === 'songs') {
+    let sum = 0;                       // the last 40 ms by themselves: a short stop between two strokes shows there
+    for (let i = LOOK - TAIL; i < LOOK; i += 1) sum += ear.samples[i] ** 2;
+    songs.feed({ ...found, tail: Math.sqrt(sum / TAIL) }, now);
+    return;
+  }
   view = reader.feed(found, now);
   if (view.justDone && navigator.vibrate) navigator.vibrate(60);
   paint();
@@ -327,6 +338,7 @@ function look(now) {
 function frame(now) {
   look(now);
   move(now);
+  if (songs.playing) songs.paint();
   requestAnimationFrame(frame);
 }
 
@@ -373,6 +385,29 @@ $('hear').addEventListener('click', () => {
   paint();
 });
 
+// ---- the two pages: the tuner and the songs ----
+const songs = songsPage({
+  settings,
+  context,
+  start,
+  stop: () => stop(),
+  hush: () => { if (ear) ear.from = performance.now() + 550; },
+  state: () => ({ running, problem, starting: $('start').disabled, silent: running && performance.now() - soundAt > 3000 }),
+});
+function show(which) {
+  if (which === tab) return;
+  quietTone(true);
+  songs.quiet(true);
+  stop();                              // each page starts the microphone itself
+  tab = which;
+  $('app').classList.remove('tuned');
+  $('app').classList.toggle('singing', tab === 'songs');
+  $('songs').hidden = tab !== 'songs';
+  for (const t of ['tuner', 'songs']) $('tab-' + t).setAttribute('aria-pressed', String(t === tab));
+  paint();
+}
+for (const t of ['tuner', 'songs']) $('tab-' + t).addEventListener('click', () => show(t));
+
 // ---- settings ----
 function showSettings() {
   text('a-now', String(settings.a));
@@ -388,6 +423,7 @@ function change(patch) {
   Object.assign(settings, patch);
   keep();
   reader.set(settings);
+  songs.renew();
   reader.restart();                    // the ticks were for other pitches
   view = reader.view('quiet');
   if (tone) sound(tone.name);
@@ -424,6 +460,7 @@ $('start').addEventListener('click', start);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     quietTone(true);
+    songs.quiet(true);
     stop();                            // the microphone is never on behind your back
   }
 });
@@ -450,4 +487,4 @@ if ('serviceWorker' in navigator && /(^|\.)(github\.io|localhost)$/.test(locatio
   }).catch(() => { /* it needs the internet, then */ });
 }
 
-window.tuner = { get view() { return view; }, get running() { return running; } };      // for the tests in a browser
+window.tuner = { get view() { return view; }, get running() { return running; }, get song() { return songs.at; } };      // for the tests in a browser

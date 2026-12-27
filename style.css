@@ -25,7 +25,11 @@ button:active { transform: translateY(1px); }
 :focus-visible { outline: 3px solid var(--bright); outline-offset: 3px; }
 
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left)); transition: background-color .25s; }
-h1 { font: 700 18px/1.2 Caslon, Georgia, serif; }
+#tabs { display: flex; gap: 4px; background: var(--ebony-2); border-radius: 999px; }
+#tabs button { border-color: transparent; padding: 6px 16px; font-weight: 600; }
+#tabs [aria-pressed="true"] { background: var(--bone); color: var(--ebony); }
+.tuned #tabs { background: #0a5a3a; }
+@media (max-width: 379px) { header { gap: 6px; } #tabs button { padding-inline: 12px; } #open-settings { padding-inline: 12px; } }
 #open-settings { border-width: 1.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 #say { padding: 4px 16px 14px; text-align: center; height: clamp(84px, 15vh, 150px); display: grid; align-content: center; gap: 4px; transition: background-color .25s; }
@@ -92,6 +96,67 @@ nav { transition: background-color .25s; background: var(--ebony); padding: 12px
   #strings button { min-height: 44px; }
   #mode { display: none; }
   #below { justify-content: flex-end; }
+}
+
+/* The songs. */
+[hidden] { display: none !important; }
+.singing > #say, .singing > #stage, .singing > #guide, .singing > nav { display: none; }
+#app.singing { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.singing > header { grid-area: 1 / 1; }
+#songs { grid-area: 2 / 1; min-height: 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#songs-all { height: 100%; overflow-y: auto; padding: 20px 16px; display: grid; gap: 14px; align-content: start; max-width: 560px; margin: 0 auto; }
+#song-list { display: grid; gap: 10px; }
+#song-list button { border: 0; border-radius: 18px; background: var(--ebony-2); text-align: left; padding: 12px 18px; }
+#song-list b { display: block; font: 700 21px/1.25 Caslon, Georgia, serif; }
+#song-list span, #songs-all > p { color: var(--dim); }
+#how-to { justify-self: start; border-width: 1.5px; font-weight: 600; }
+#songs-one { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1.25fr) auto minmax(64px, 1fr) auto; gap: 8px; padding: 8px 16px 12px; max-width: 640px; margin: 0 auto; }
+#song-bar { display: flex; align-items: center; gap: 12px; }
+#song-bar h2 { font-size: 18px; }
+#song-close { flex: none; border-width: 1.5px; font-weight: 600; padding-inline: 14px; }
+#p-now { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: center; }
+#p-board { width: 100%; height: 100%; }
+#p-what { font: 700 clamp(22px, 7vw, 36px)/1.1 Caslon, Georgia, serif; }
+#p-how { font-size: clamp(16px, 4.6vw, 21px); font-weight: 600; line-height: 1.25; margin-top: 6px; }
+#p-times { color: var(--bright); font-weight: 700; margin-top: 4px; }
+#p-then { color: var(--dim); font-size: 15px; margin-top: 6px; }
+#p-say { min-height: 52px; padding: 5px 14px; border-radius: 14px; background: var(--ebony-2); font-weight: 600; line-height: 1.3; display: grid; align-items: center; }
+.good #p-say { background: var(--green); }
+#score { overflow-y: auto; display: grid; gap: 6px; align-content: start; }
+#score div { display: flex; gap: 3px; }
+.note { border-radius: 8px; background: var(--ebony-2); text-align: center; padding: 5px 0; min-width: 25px; line-height: 1.15; overflow: hidden; }
+.note b { display: block; font-size: 16px; }
+.note small { display: block; font-size: 12px; min-height: 1.15em; color: var(--dim); white-space: nowrap; }
+.note.on-A { background: #5a2412; }
+.note.on-E { background: #54431c; }
+.note.done { background: var(--green); }
+.note.done small, .note.now small { color: inherit; }
+.note.now { box-shadow: inset 0 0 0 2px var(--bright); }
+.note.now:not(.done) { background: var(--bright); color: var(--ebony); }
+@media (max-width: 420px), (orientation: landscape) and (max-height: 520px) { .note b { font-size: 14px; } .note small { font-size: 11px; } .note { min-width: 22px; } }
+@media (max-width: 379px) {
+  #songs-one { padding-inline: 10px; }
+  #p-now { gap: 8px; }
+  #p-what { font-size: 21px; }
+  #p-how { font-size: 15px; margin-top: 3px; }
+  #p-times { margin-top: 2px; }
+  #p-then { font-size: 14px; margin-top: 3px; }
+}
+#p-keys { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+#p-keys button { padding-inline: 4px; border-width: 1.5px; font-weight: 600; grid-column: span 4; }
+#p-keys #p-back, #p-keys #p-next { grid-column: span 2; }
+#p-keys #p-listen { grid-column: span 4; background: var(--bone); border-color: var(--bone); color: var(--ebony); font-weight: 700; }
+#p-keys button:disabled { opacity: .45; cursor: default; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #songs-one { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.1fr); column-gap: 16px; max-width: none; padding-block: 4px 6px; gap: 6px 16px; }
+  #song-bar { grid-area: 1 / 2; }
+  #p-now { grid-area: 1 / 1 / 5 / 2; }
+  #p-say { grid-area: 2 / 2; min-height: 44px; font-size: 15px; }
+  #score { grid-area: 3 / 2; }
+  #p-keys { grid-area: 4 / 2; }
+  #p-what { font-size: 23px; }
+  #p-how { font-size: 16px; }
+  #p-keys button { padding-inline: 0; font-size: 15px; }
 }
 
 dialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; border: 0; border-radius: 22px; padding: 22px; background: var(--bone); color: var(--ebony); }
