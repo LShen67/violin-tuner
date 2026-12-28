@@ -12,6 +12,7 @@ const KEEP_ADVICE = 60000;             // ms it stays when there is something to
 const GAP = 250;                       // ms without sound that end a note (a change of bow is shorter)
 const CLEAR = 0.85;                    // how clean a sound must be to count
 const LOST = 220;                      // cents: further from every string than this, only the player knows which one it is
+const LOST_HIGH = 175;                 // and this far above: more likely the next string, very slack, or A and E bowed together
 
 export const cents = (hz, target) => 1200 * Math.log2(hz / target);
 
@@ -66,7 +67,7 @@ export class Reader {
   range() {
     if (!this.only) return [130, 1000];
     const t = this.goal[this.only];
-    return [t * 0.62, t * 1.5];
+    return [t * 0.62, 1000];                                 // any higher string too, or it would pass for one an octave or more lower
   }
 
   /**
@@ -102,7 +103,7 @@ export class Reader {
 
     // Too far from every string, or the string that was chosen is not the one being played: never guess what to tighten.
     const like = this.only ? NAMES.find((n) => n !== this.only && Math.abs(cents(hz, this.goal[n])) < 60) || null : null;
-    if (Math.abs(off) > LOST && (!this.only || like)) {
+    if ((Math.abs(off) > LOST || (!this.only && off > LOST_HIGH)) && (!this.only || like)) {
       this.inSince = null;
       this.inTune = false;
       return long && spread < 30 ? this.remember(this.view('which', { hz, like }), now) : this.kept(now);

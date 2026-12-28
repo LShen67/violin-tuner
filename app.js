@@ -151,7 +151,7 @@ function paint() {
   let help = guide(view, settings.tuners);
   const other = (w, what, how) => { word = w; help = { tool: 'bow', string: null, turn: 0, what, how }; };
   if (tone) other(`This is ${tone.name}`, 'Match it by ear', `${tone.hz.toFixed(1)} Hz. Stop it to use the tuner again.`);
-  else if (problem) other('No microphone', problem[0], problem[1]);
+  else if (problem) other(problem[2] || 'No microphone', problem[0], problem[1]);
   else if (running && view.state === 'quiet' && performance.now() - soundAt > 3000) other('Silence', 'Nothing is coming in', 'Play close by. Still nothing? Another app may hold the microphone.');
   else if (!running) other('Ready', 'Tap Start, then play one open string', 'Tap here to see how pegs and fine tuners work.');
   text('word', word);
@@ -235,6 +235,8 @@ const TROUBLE = {
 
 function context() {
   if (!audio || audio.state === 'closed') audio = new (window.AudioContext || window.webkitAudioContext)();
+  // iPhones mute the page's own notes with the ring switch, unless they are told that this is playback.
+  if (navigator.audioSession) navigator.audioSession.type = stream ? 'play-and-record' : 'playback';
   return audio;
 }
 
@@ -243,8 +245,10 @@ async function wake(ctx) {
   const answer = ctx.resume();
   await Promise.race([answer, new Promise((done) => { setTimeout(done, 2500); })]);
   if (ctx.state === 'running') return;
-  ctx.close().catch(() => {});
-  audio = null;
+  if (audio === ctx) {
+    ctx.close().catch(() => {});
+    audio = null;
+  }
   throw new Error('the sound system is asleep');
 }
 
@@ -257,6 +261,7 @@ async function start() {
   try {
     const ctx = context();                        // made during the tap, or iPhones keep it silent
     ctx.resume().catch(() => {});
+    if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';       // 'playback' would end the microphone
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('no microphone here'), { name: 'NotAllowedError' });
     // Phones clean up speech: they cut hum, even out loudness and remove echoes. All of that bends a violin's sound.
     const heard = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -318,6 +323,10 @@ async function stayAwake() {
 
 function look(now) {
   if (!running || tone || now - lookedAt < EVERY || now < ear.from) return;
+  if (audio.state !== 'running') {                // a call, an alarm or Siri: the last sound would be read over and over
+    stop(['The microphone was interrupted', 'Tap Start to go on.']);
+    return;
+  }
   if (tab === 'songs' && !songs.listening) return;
   lookedAt = now;
   ear.analyser.getFloatTimeDomainData(ear.samples);
@@ -346,7 +355,8 @@ function frame(now) {
 let tone = null;                       // { name, hz, out, voice }
 function sound(name) {
   const ctx = context();
-  ctx.resume();
+  wake(ctx).catch(() => { if (!tone || tone.ctx !== ctx) return; quietTone(true); problem = ['It did not sound', 'Please tap Hear again.', 'No sound']; paint(); });
+  problem = null;
   const hz = targets(settings.a, settings.tuning)[name];
   if (tone) {
     tone.voice.frequency.setTargetAtTime(hz, ctx.currentTime, 0.02);
@@ -361,7 +371,7 @@ function sound(name) {
   out.gain.linearRampToValueAtTime(0.35, ctx.currentTime + 0.08);
   voice.connect(out).connect(ctx.destination);
   voice.start();
-  tone = { name, hz, out, voice };
+  tone = { name, hz, out, voice, ctx };
 }
 function quietTone(atOnce) {
   if (!tone) return;
@@ -376,7 +386,7 @@ function quietTone(atOnce) {
   out.gain.setTargetAtTime(0, audio.currentTime, 0.03);
   voice.stop(audio.currentTime + 0.25);
   reader.clear();                      // the tuner must not judge what is left of its own note
-  if (ear) ear.from = performance.now() + 550;
+  if (ear) ear.from = soundAt = performance.now() + 550;
 }
 $('hear').addEventListener('click', () => {
   if (tone) quietTone();
@@ -389,9 +399,10 @@ $('hear').addEventListener('click', () => {
 const songs = songsPage({
   settings,
   context,
+  wake,
   start,
   stop: () => stop(),
-  hush: () => { if (ear) ear.from = performance.now() + 550; },
+  hush: () => { if (ear) ear.from = soundAt = performance.now() + 550; },
   state: () => ({ running, problem, starting: $('start').disabled, silent: running && performance.now() - soundAt > 3000 }),
 });
 function show(which) {

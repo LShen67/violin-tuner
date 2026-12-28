@@ -69,7 +69,7 @@ export function songsPage(app) {
   function sound(from, to, whole) {
     quiet(true);
     const ctx = app.context();
-    ctx.resume().catch(() => {});
+    app.wake(ctx).catch(() => { if (player && player.ctx === ctx) quiet(); });       // asleep for good: made anew at the next tap
     const goal = targets(app.settings.a, app.settings.tuning);
     const voice = ctx.createOscillator();
     voice.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(9), Float32Array.of(0, 1, 0.6, 0.42, 0.25, 0.16, 0.1, 0.07, 0.04)));
@@ -110,7 +110,7 @@ export function songsPage(app) {
   const step = ({ string, finger }) => `${string} string, ${finger ? `finger ${finger}` : 'no finger'}`;
   function says(state) {
     if (player) return player.whole ? 'Listen: this is how the song goes.' : 'This is how it should sound.';
-    if (state.problem) return state.problem.join('. ').replace(/\.\. /, '. ');
+    if (state.problem) return state.problem.join('. ').replace(/\.\. /, '. ').replace(/([Tt])ap Start/, '$1ap Listen to me');
     if (follow.finished) return 'You played the whole song!';
     if (!state.running) return 'Tap Listen to me: it moves on by itself as you play.';
     if (state.silent) return 'Nothing is coming in. Play close by.';

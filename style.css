@@ -159,6 +159,26 @@ nav { transition: background-color .25s; background: var(--ebony); padding: 12px
   #p-keys button { padding-inline: 0; font-size: 15px; }
 }
 
+/* A page made larger (200%), or a very small window: it scrolls, and nothing is squeezed away. */
+@media (max-width: 300px) {
+  #say, #guide { height: auto; }
+  #say { min-height: 84px; }
+  #guide { min-height: 104px; }
+  #songs-one { grid-template-rows: auto auto auto minmax(64px, 1fr) auto; overflow-y: auto; }
+  #p-board { height: auto; max-height: 190px; }
+}
+@media (orientation: portrait) and (max-height: 520px) {
+  body { overflow-y: auto; }
+  #app, #app.singing { height: auto; min-height: 100%; grid-template-rows: auto auto 260px auto auto; }
+  #app.singing { grid-template-rows: auto auto; }
+  #say, #guide { height: auto; }
+  #songs-one { height: auto; grid-template-rows: auto auto auto 200px auto; }
+}
+@media (orientation: landscape) and (max-height: 310px) {
+  body { overflow-y: auto; }
+  #app { height: 330px; }
+}
+
 dialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; border: 0; border-radius: 22px; padding: 22px; background: var(--bone); color: var(--ebony); }
 dialog::backdrop { background: rgba(10, 5, 4, .7); }
 dialog :focus-visible { outline-color: var(--varnish); }

@@ -208,3 +208,27 @@ test('talking while the hands are busy does not wipe the advice', () => {
   assert.ok(views.length > 100);
   assert.ok(views.every((v) => v.string === 'A' && v.fading && Math.abs(v.cents + 20) < 0.5));
 });
+
+test('a chosen string and another one played: never advice that would snap a good string', () => {
+  for (const only of NAMES) for (const played of NAMES) for (const off of [-30, 0, 30]) {
+    if (only === played) continue;
+    const v = last(listen(bow(1.2, () => up(T[played], off)), new Reader({ a: 440, tuning: 'fifths', only })));
+    const right = !(v.state === 'note' && v.string === only);
+    assert.ok(right, `${only} chosen, ${played} ${off} played: ${v.state} ${v.string} ${v.cents}`);
+  }
+});
+
+test('A and E bowed together are not a G that is much too high', () => {
+  const a = bow(1.6, () => T.A), e = bow(1.6, () => T.E, { seed: 11 });
+  const v = last(listen(a.map((x, i) => x + 0.6 * e[i])));
+  assert.ok(v.state !== 'note' || v.string !== 'G', `${v.state} ${v.string} ${v.cents}`);
+});
+
+test('the centimetres in the help are where the songs expect the fingers', async () => {
+  const { readFileSync } = await import('node:fs');
+  const said = /finger 1 goes about ([\d.]+) cm from it, finger 2 about ([\d.]+) cm and finger 3 about ([\d.]+) cm/.exec(readFileSync(new URL('../index.html', import.meta.url), 'utf8'));
+  for (const length of [26, 26.7]) [2, 4, 5].forEach((steps, i) => {
+    const off = 1200 * Math.log2(length / (length - Number(said[i + 1]))) - steps * 100;
+    assert.ok(Math.abs(off) < 40, `finger ${i + 1} on ${length} cm: ${off.toFixed(0)} cents`);
+  });
+});
