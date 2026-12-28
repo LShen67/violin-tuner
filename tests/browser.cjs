@@ -40,6 +40,10 @@ function wav(file, x, rate) {
   const { SONGS, pitch } = await import('../songs.js');
   const { targets } = await import('../reader.js');
   sounds.song = join(...SONGS[0].notes.flatMap((n) => [bow(0.5, () => pitch(targets(440, 'fifths'), n)), quiet(0.3)]), quiet(6));
+  // The same by a beginner: the bow touches the E string all the time.
+  const open = bow(0.6, () => 660, { seed: 23 });
+  sounds.touching = join(...SONGS[0].notes.flatMap((n) => [bow(0.6, () => pitch(targets(440, 'fifths'), n)).map((v, i) => v + 0.7 * open[i]), quiet(0.3)]), quiet(6));
+  sounds.wrong = join(...Array.from({ length: 12 }, () => [bow(1, () => 880 / 3).map((v, i, all) => v + 0.7 * Math.sin((2 * Math.PI * 440 * i) / RATE) * 0.1 * (i < all.length - 900 ? 1 : 0)), quiet(0.3)]).flat());
   for (const name of Object.keys(sounds)) wav(path.join(dir, `${name}.wav`), sounds[name], RATE);
   let newer = false;                   // the host has a newer version of the app
   const server = http.createServer((q, r) => {
@@ -56,7 +60,7 @@ function wav(file, x, rate) {
 
   async function run(name, sound, device, fn, { host = '127.0.0.1', before } = {}) {
     if (process.env.ONLY && !new RegExp(process.env.ONLY).test(name)) return;
-    const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(dir, `${sound}.wav`)}${['tour', 'song'].includes(sound) ? '%noloop' : ''}`];
+    const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(dir, `${sound}.wav`)}${['tour', 'song', 'touching'].includes(sound) ? '%noloop' : ''}`];
     const browser = await chromium.launch({ args: sound ? args : [] });
     const context = await browser.newContext(device);
     const page = await context.newPage();
@@ -367,6 +371,25 @@ function wav(file, x, rate) {
       check('and the tuner still works', await t.page.isVisible('#violin'));
       await t.fits();
     }),
+    run('a song, with the bow on two strings', 'touching', PHONE, async (t) => {
+      await t.page.click('#tab-songs');
+      await t.page.click('#song-buns');
+      await t.page.click('#p-listen');
+      await t.until(() => /But the bow also touched the E string/.test(document.getElementById('p-say').textContent));
+      check('the right note counts, and the other string is mentioned', (await t.page.evaluate(() => window.tuner.song.step + window.tuner.song.got)) > 0, await t.page.textContent('#p-say'));
+      check('the picture marks that string as well', await t.page.evaluate(() => document.getElementById('p-board').dataset.key.endsWith('E') && document.getElementById('songs-one').classList.contains('good')));
+      await t.shot('song-touching');
+      await t.page.waitForFunction(() => window.tuner.song.finished, null, { timeout: 25000 });
+      check('the whole song is followed all the same', /Well done/.test(await t.page.textContent('#p-what')) && await t.page.evaluate(() => document.getElementById('p-board').dataset.key.length === 2));
+    }),
+    run('a song, on two wrong strings', 'wrong', PHONE, async (t) => {
+      await t.page.click('#tab-songs');
+      await t.page.click('#song-buns');
+      await t.page.click('#p-listen');
+      await t.until(() => /Two strings at once: D and A. Bow only the A string/.test(document.getElementById('p-say').textContent));
+      check('it does not count, and says what to do', (await t.page.evaluate(() => window.tuner.song.step + window.tuner.song.got)) === 0, await t.page.textContent('#p-say'));
+      await t.shot('song-wrong');
+    }),
     run('a song, left while it plays', 'low', PHONE, async (t) => {
       await t.page.click('#tab-songs');
       await t.page.click('#song-twinkle');
@@ -408,6 +431,25 @@ function wav(file, x, rate) {
             await t.page.click('#p-next');
           }
           if (id === 'jingle') await t.shot(`song-${w}`);
+          // Everything that can be said about a note.
+          bad.push(...await t.page.evaluate(async () => {
+            const { remark } = await import('./play.js');
+            const now = { string: 'A', finger: 2, times: 7 };
+            const states = [['low'], ['high'], ['tune'], ['other'], ['other', 'D', 3], ['other', 'E', 0]].map(([kind, string, finger]) => ({ now, got: 0, hint: { kind, string, finger } }));
+            states.push({ now, got: 0, hint: { kind: 'two', strings: ['G', 'D'] } }, { now, got: 3, hint: null, also: { string: 'D' } }, { now, got: 7, hint: null, also: { string: 'E' } }, { now, got: 0, hint: null });
+            const box = document.getElementById('p-say');
+            const before = box.textContent;
+            const out = [];
+            for (const s of states) {
+              box.textContent = remark(s);
+              if (box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight + 1) out.push(`${box.textContent} is cut`);
+              if (document.getElementById('p-keys').getBoundingClientRect().bottom > innerHeight || document.getElementById('score').clientHeight < 45) out.push(`no room for: ${box.textContent}`);
+              const line = parseFloat(getComputedStyle(box).lineHeight);
+              if (box.clientHeight > 2 * line + 12) out.push(`more than two lines: ${box.textContent}`);
+            }
+            box.textContent = before;
+            return out;
+          }));
           await t.page.click('#song-close');
         }
         check(`${w} x ${h}: a song fits`, !bad.length, [...new Set(bad)].slice(0, 4).join('; ') || undefined);

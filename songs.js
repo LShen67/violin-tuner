@@ -50,10 +50,70 @@ const WRONG = 450;                     // ms a wrong note must sound before anyt
 const RINGS = 1500;                    // ms the note before may ring on
 const DONE = 1200;                     // ms of silence that end the song, when its last notes were played in one stroke
 const CLEAR = 0.85;
+const TOUCHED = 5;                     // looks with a second string in them, in one stroke, before it is mentioned
+const SAID = 4000;                     // ms that this stays on the screen
+
+// ---- two strings at once ----
+const PLACE = 22;                      // cents: an overtone this close to its place belongs to the note
+const LEFT = 0.1;                      // this much of the sound may belong to neither string
+const OWN = 0.03;                      // and this much must be there that only the one string can have made, and only the other
+const RIVAL = 0.015;                   // pairs that explain nearly as much as the best one count as well
+const ALONE = 0.005;                   // one string that explains this much more than the best pair is one string
+const LOUDER = 0.4;                    // the right string may be weaker than the other one, but not by more than this
+
+/** Which overtone of a note at `hz` this is, or 0. */
+const overtone = (partial, hz) => {
+  const n = Math.round(partial.hz / hz);
+  return n >= 1 && n <= 10 && Math.abs(cents(partial.hz, n * hz)) <= PLACE ? n : 0;
+};
+
+/**
+ * A beginner's bow often touches the next string as well. The two sounds together repeat like one much lower note, so
+ * there is no pitch to go by, but every overtone still belongs to one string, to the other, or to both.
+ * partials: from pitch.js. -> the pairs of neighbouring strings that explain the sound, the best first:
+ * [{ notes: [{ string, finger, hz, own, sure }, { ... }], left }]   own: the part of the sound that only this string can have
+ * made. sure: it cannot be the note an octave higher. left: the part that neither explains.
+ */
+export function pairs(partials, goal) {
+  const all = partials.reduce((sum, p) => sum + p.power, 0);
+  // Every note that could be there, at each exact pitch that one of its first three overtones speaks for.
+  const here = NAMES.map((string) => FINGERS.flatMap((_, finger) => {
+    const at = partials.flatMap((p) => [p.hz, p.hz / 2, p.hz / 3]).filter((hz) => Math.abs(cents(hz, pitch(goal, { string, finger }))) <= NEAR);
+    return at.filter((hz, i) => !at.slice(0, i).some((other) => Math.abs(cents(hz, other)) < 6)).map((hz) => ({ string, finger, hz }));
+  }));
+  const found = [];
+  for (let s = 0; s + 1 < NAMES.length; s += 1) {
+    for (const low of here[s]) {
+      for (const high of here[s + 1]) {
+        const notes = [low, high].map((note) => ({ ...note, own: 0, odd: 0, first: false, later: 0 }));
+        let left = 0;
+        for (const p of partials) {
+          const n = notes.map((note) => overtone(p, note.hz));
+          if (!n[0] && !n[1]) left += p.power / all;
+          notes.forEach((note, i) => {
+            if (n[i] === 1) note.first = true;
+            if (!n[i] || n[1 - i]) return;
+            note.own += p.power / all;
+            if (n[i] % 2) note.odd += p.power / all;
+            if (n[i] === 3 || n[i] === 5) note.later += 1;
+          });
+        }
+        for (const note of notes) note.sure = note.odd >= OWN / 3 && (note.first || note.later > 1);
+        if (left <= LEFT && notes.every((note) => note.own >= OWN) && notes.some((note) => note.sure)) found.push({ notes, left });
+      }
+    }
+  }
+  found.sort((x, y) => x.left - y.left);
+  // A phone can lose the lowest overtones of a low string, and what remains looks like two higher ones. Then that one string
+  // explains it better.
+  const alone = Math.min(...here.flat().map((note) => partials.reduce((sum, p) => sum + (overtone(p, note.hz) ? 0 : p.power / all), 0)));
+  return found.length && alone < found[0].left - ALONE ? [] : found.filter((pair) => pair.left <= found[0].left + RIVAL);
+}
 
 /**
  * Listens along. It goes on to the next step when the next note is heard, or when the sound stops after all the strokes.
  * One long stroke for "3 times" is therefore no dead end: just play the next note.
+ * The right note counts even when the bow touches the next string as well, as long as that is not much the louder one.
  */
 export class Follower {
   constructor(song, a, tuning) {
@@ -76,6 +136,8 @@ export class Follower {
     this.hint = null;
     this.peak = 0;
     this.soundAt = null;
+    this.touch = { string: null, looks: 0 };       // a second string in this stroke
+    this.also = null;                  // { string, t }: worth a word
   }
 
   get now() { return this.song.steps[this.step]; }
@@ -84,29 +146,54 @@ export class Follower {
   advance(now, sounding) {
     if (!this.next) { this.finished = true; return; }
     const before = pitch(this.goal, this.now);
+    const { also } = this;
     this.go(this.step + 1);
     this.before = before;
+    this.also = also;                  // there was no time to read it during the stroke
     this.movedAt = now;
     if (sounding) { this.got = 1; this.stroke = true; this.soundAt = now; }
   }
 
-  /** One reading of pitch.js, with `tail`: how loud the last moment of it was. hint: null, or { kind, string, finger }. */
-  feed({ hz, clarity, tail }, now) {
+  /**
+   * One reading of pitch.js, with `tail`: how loud the last moment of it was, and `partials()`: its overtones, when asked for.
+   * hint: null, or { kind, string, finger }, or { kind: 'two', strings }.
+   */
+  feed({ hz, clarity, tail, partials }, now) {
     if (this.finished) return;
+    if (this.also && now - this.also.t > SAID) this.also = null;
     this.peak = Math.max(this.peak * 0.97, tail);
     const stopped = tail < 1e-5 || tail < this.peak * 0.3;
     const clear = !stopped && hz && clarity >= CLEAR;
     const near = (step) => clear && step && Math.abs(cents(hz, pitch(this.goal, step))) <= NEAR;
+    const rings = (pitched) => this.before && now - this.movedAt < RINGS && Math.abs(cents(pitched, this.before)) <= NEAR;
     if (stopped) {
       this.stroke = false;
       this.since = null;
       this.nextSince = null;
       this.wrong = [];
+      this.touch = { string: null, looks: 0 };
       if (this.got >= this.now.times) this.advance(now, false);
       else if (!this.next && this.got && now - this.soundAt > DONE) this.finished = true;
       return;
     }
-    if (near(this.now)) {
+    // No single right note: is it one of two strings that sound at once?
+    const alone = near(this.now) || (this.got && near(this.next));
+    const two = alone || !partials ? [] : pairs(partials(), this.goal);
+    const beside = (step) => {         // -> what the other string could be: nothing when this note is not there, or much the weaker one
+      const others = [];
+      for (const { notes } of step ? two : []) {
+        const i = notes.findIndex((n) => n.sure && n.string === step.string && n.finger === step.finger);
+        if (i >= 0 && notes[i].own >= notes[1 - i].own * LOUDER) others.push(notes[1 - i]);
+      }
+      return others.some((n) => n.sure) ? others.filter((n) => n.sure) : others;
+    };
+    const others = beside(this.now);
+    if (near(this.now) || others.length) {
+      const [other] = others;
+      if (other && !rings(other.hz) && others.every((n) => n.string === other.string)) {
+        this.touch = { string: other.string, looks: this.touch.string === other.string ? this.touch.looks + 1 : 1 };
+        if (this.touch.looks >= TOUCHED) this.also = { string: other.string, t: now };
+      }
       this.soundAt = now;
       this.hint = null;
       this.wrong = [];
@@ -115,25 +202,27 @@ export class Follower {
       if (!this.stroke && now - this.since >= HEARD) {
         this.stroke = true;
         this.got = Math.min(this.now.times, this.got + 1);
+        if (!this.touch.looks) this.also = null;
         if (!this.next && this.got >= this.now.times) this.finished = true;
       }
       return;
     }
     this.since = null;
-    if (this.got && near(this.next)) {
+    if (this.got && (near(this.next) || beside(this.next).length)) {
       if (this.nextSince === null) this.nextSince = now;
       if (now - this.nextSince >= HEARD) this.advance(now, true);
       if (!this.next && this.got >= this.now.times) this.finished = true;
       return;
     }
     this.nextSince = null;
-    if (!clear || (this.before && now - this.movedAt < RINGS && Math.abs(cents(hz, this.before)) <= NEAR)) { this.wrong = []; return; }
-    this.wrong.push({ hz, t: now });
+    const pair = two.find(({ notes }) => notes.every((n) => n.sure));
+    if (pair ? pair.notes.some((n) => rings(n.hz)) : !clear || rings(hz)) { this.wrong = []; return; }
+    this.wrong.push({ hz: pair ? pair.notes[0].hz : hz, t: now });
     const list = this.wrong.filter((w) => now - w.t <= WRONG + 50);
     const all = list.map((w) => w.hz);
     if (now - this.wrong[0].t < WRONG || cents(Math.max(...all), Math.min(...all)) > 40) return;
     this.wrong = list;
-    this.hint = this.judge(hz);
+    this.hint = pair ? { kind: 'two', strings: pair.notes.map((n) => n.string) } : this.judge(hz);
   }
 
   judge(hz) {

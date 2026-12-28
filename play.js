@@ -8,6 +8,29 @@ const BEAT = 0.8;                      // seconds: slow
 const $ = (id) => document.getElementById(id);
 const text = (id, words) => { if ($(id).textContent !== words) $(id).textContent = words; };
 
+const step = ({ string, finger }) => `${string} string, ${finger ? `finger ${finger}` : 'no finger'}`;
+
+/** The strings that the bow should not touch but did, while that is worth showing. */
+export function touched({ hint, also, now }) {
+  const which = hint ? hint.strings || [] : also ? [also.string] : [];
+  return which.filter((string) => string !== now.string);
+}
+
+/** What to say to the player about the last note. follow: a Follower. */
+export function remark(follow) {
+  const { hint, got, now } = follow;
+  if (hint) {
+    if (hint.kind === 'low') return 'A little too low. Slide the finger towards the bridge.';
+    if (hint.kind === 'high') return 'A little too high. Slide the finger towards the scroll.';
+    if (hint.kind === 'tune') return 'Nearly. Lift all fingers. Still off? Tune this string.';
+    if (hint.kind === 'two') return `Two strings at once: ${hint.strings.join(' and ')}. Bow only the ${now.string} string.`;
+    return hint.string ? `That was the ${step(hint)}. Try again.` : 'That was another note. Try again.';
+  }
+  const [other] = touched(follow);
+  if (!got && !other) return 'Listening. Take your time.';
+  return `Good!${got && got < now.times ? ` ${got} of ${now.times}.` : ''}${other ? ` But the bow also touched the ${other} string.` : ''}`;
+}
+
 /** app: { settings, context(), start(), stop(), hush(), state() } -> what app.js needs of this page. */
 export function songsPage(app) {
   let song = null;
@@ -108,22 +131,13 @@ export function songsPage(app) {
   }
 
   // ---- the screen ----
-  const step = ({ string, finger }) => `${string} string, ${finger ? `finger ${finger}` : 'no finger'}`;
   function says(state) {
     if (player) return player.whole ? 'Listen: this is how the song goes.' : 'This is how it should sound.';
     if (state.problem) return state.problem.join('. ').replace(/\.\. /, '. ').replace(/([Tt])ap Start/, '$1ap Listen to me');
     if (follow.finished) return 'You played the whole song!';
     if (!state.running) return 'Tap Listen to me: it moves on by itself as you play.';
     if (state.silent) return 'Nothing is coming in. Play close by.';
-    const { hint, got, now } = follow;
-    if (hint) {
-      if (hint.kind === 'low') return 'A little too low. Slide the finger towards the bridge.';
-      if (hint.kind === 'high') return 'A little too high. Slide the finger towards the scroll.';
-      if (hint.kind === 'tune') return 'Nearly. Lift all fingers. Still off? Tune this string.';
-      return hint.string ? `That was the ${step(hint)}. Try again.` : 'That was another note. Try again.';
-    }
-    if (got) return got < now.times ? `Good! ${got} of ${now.times}.` : 'Good!';
-    return 'Listening. Take your time.';
+    return remark(follow);
   }
 
   function paint() {
@@ -145,11 +159,12 @@ export function songsPage(app) {
     text('p-times', done || at.times < 2 || (player && !player.whole) ? '' : `Play it ${at.times} times`);
     text('p-then', done ? '' : next ? `Then: ${step(next)}` : 'Then: the end');
     text('p-say', says(state));
-    $('songs-one').classList.toggle('good', !player && (done || (state.running && follow.got > 0 && !follow.hint)));
-    const key = `${at.string}${at.finger}`;
+    const off = player || done || !state.running ? [] : touched(follow);
+    $('songs-one').classList.toggle('good', !player && (done || (state.running && !follow.hint && (follow.got > 0 || off.length > 0))));
+    const key = `${at.string}${at.finger}${off}`;
     if ($('p-board').dataset.key !== key) {
       $('p-board').dataset.key = key;
-      $('p-board').innerHTML = board(at.string, at.finger);
+      $('p-board').innerHTML = board(at.string, at.finger, off);
     }
     const passed = done ? tiles.length : follow.now.first + follow.got;
     const now = `${lit}/${passed}/${done}/${!!player}`;
@@ -192,7 +207,7 @@ export function songsPage(app) {
     renew,
     get listening() { return !!song && !player; },
     get playing() { return !!player; },
-    get at() { return follow && { step: follow.step, got: follow.got, finished: follow.finished, hint: follow.hint }; },
+    get at() { return follow && { step: follow.step, got: follow.got, finished: follow.finished, hint: follow.hint, also: follow.also && follow.also.string }; },
     feed(reading, now) { follow.feed(reading, now); paint(); },
   };
 }

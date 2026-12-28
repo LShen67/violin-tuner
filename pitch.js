@@ -56,6 +56,8 @@ class FFT {
 
 const FIRST_GOOD = 0.9;       // the first match at least this good, compared with the best one, is one cycle (not two)
 const STILL_GOOD = 0.8;       // how well a later cycle must still match for it to sharpen the answer
+const FAINT = 0.0012;         // overtones weaker than this part of the strongest one are left out
+const MANY = 30;              // no more overtones than this: a sound with more of them is noise
 
 export class PitchFinder {
   /** size: how many samples each look uses (a power of two). rate: samples a second. */
@@ -66,6 +68,7 @@ export class PitchFinder {
     this.re = new Float64Array(size * 2);
     this.im = new Float64Array(size * 2);
     this.match = new Float64Array(size / 2 + 2);
+    this.bell = Float64Array.from({ length: size }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / size));
   }
 
   /**
@@ -132,6 +135,32 @@ export class PitchFinder {
       if ((n + 1) * cycle >= far - 2) break;
     }
     return { hz: rate / cycle, clarity, level };
+  }
+
+  /**
+   * The overtones that stand out in `samples` between `low` and `high` Hz, the strongest first: [{ hz, power }].
+   * Two strings bowed at once have no pitch in common that find() could give, but their overtones can be told apart.
+   */
+  partials(samples, low, high) {
+    const { size, rate, re, im, bell } = this;
+    for (let i = 0; i < size; i += 1) {
+      re[i] = samples[i] * bell[i];
+      re[size + i] = 0;
+    }
+    im.fill(0);
+    this.fft.run(re, im);
+    const step = rate / (size * 2);
+    const power = (i) => re[i] * re[i] + im[i] * im[i];
+    const found = [];
+    for (let i = Math.max(1, Math.floor(low / step)); i < Math.min(size - 1, high / step); i += 1) {
+      const here = power(i);
+      if (here > power(i - 1) && here >= power(i + 1)) {
+        const [a, b, c] = [power(i - 1), here, power(i + 1)].map((p) => Math.log(p + 1e-30));
+        found.push({ hz: (i + (0.5 * (a - c)) / (a - 2 * b + c || 1)) * step, power: here });
+      }
+    }
+    found.sort((x, y) => y.power - x.power);
+    return found.filter((p) => p.power > found[0].power * FAINT).slice(0, MANY);
   }
 
   /** The top of the peak within `reach` of a shift, or 0. */

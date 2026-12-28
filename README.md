@@ -20,6 +20,7 @@ The directions come from [Violin For Dummies](https://www.dummies.com/article/ac
 The second tab has five easy tunes: Hot Cross Buns, Mary Had a Little Lamb, Twinkle, Ode to Joy and Jingle Bells. For each note it shows which string to bow and which finger presses it.
 
 - **It waits for you.** "Listen to me" goes on by itself when the right note has sounded, so both hands stay on the violin. A note within 40 cents is good enough here. It does not judge the rhythm.
+- **The bow may touch two strings.** That happens to beginners all the time. The right note still counts, and the page says which other string the bow touched and marks it in the picture. It does not count when the other string is much the louder one. The tip in the help, a higher arm for the lower strings and the bow a little away from the fingerboard, comes from Violin For Dummies ([1](https://www.dummies.com/article/academics-the-arts/music/instruments/violin-fiddle/how-to-change-strings-with-the-bow-on-your-violin-143289/), [2](https://www.dummies.com/article/academics-the-arts/music/instruments/violin-fiddle/how-to-cross-strings-on-the-fiddle-146258/)).
 - It says when a finger is too low or too high, and which way to slide it. It can also play one note, or the whole tune, slowly.
 - All tunes use one hand shape: finger 1 is a whole tone above the open string, 2 another whole tone, 3 a semitone more ([Violin For Dummies](https://www.dummies.com/article/academics-the-arts/music/instruments/violin-fiddle/how-to-place-your-left-hand-fingers-properly-to-play-the-fiddle-146274/)). The centimetres for a full-size violin are worked out from that, for a string of 32.8 cm. Those for a 1/4 violin (3, 5.5 and 6.5 cm) are worked out the same way, for the 26 cm string that [Larsen](https://larsenstrings.com/wp-content/uploads/2025/02/larsen-aurora-fractional-violin-2025.pdf) gives: 28, 54 and 65 mm. So the page says "about", and to trust the ear.
 - The finger numbers were compared with [Meadowlark Violin Studio](https://meadowlarkviolin.squarespace.com/violinblog/easiest-violin-songs-ever-free-violin-tab-music). Its finger 4 on the D string is the open A here: the same note, and easier.
@@ -30,7 +31,8 @@ The second tab has five easy tunes: Hot Cross Buns, Mary Had a Little Lamb, Twin
 - Thirteen recordings of single violin strings, bowed and plucked, from the [University of Iowa](https://theremin.music.uiowa.edu/MISviolin2012.html): the right string every time. Next to a second method (fitting the overtones in the spectrum), the typical difference on the bowed strings was 0.2 cents or less. The recordings are not in this repository.
 - Played through the whole tuner with the A set to match each string, 8 of the 9 bowed strokes were called in tune (the other was a loud stroke of one second). Set 5 cents or more off, none was.
 - The five songs, put together from single bowed notes of the same University of Iowa set (soft and medium, short and long, with short and longer stops): followed to the end in 40 of 40 runs. A beginner's bow is rougher than that.
-- In those recordings a loud bow stroke moved the pitch by 10 cents or more, and a soft one stayed within about 2 cents either way. The bow matters more than the tuner.
+- Two strings at once, made from single notes that another violinist bowed badly on purpose ([Good-sounds](https://zenodo.org/records/4588740), CC BY 4.0): with the second string half as loud, the right note counted in 330 of 330 strokes, and with both equally loud in 316 of 330. Finger 3 together with the open string below it cannot be told apart: the two are an octave apart and share every overtone.
+- In the Iowa recordings a loud bow stroke moved the pitch by 10 cents or more, and a soft one stayed within about 2 cents either way. The bow matters more than the tuner.
 
 ## How it works
 
@@ -39,7 +41,7 @@ The second tab has five easy tunes: Hot Cross Buns, Mary Had a Little Lamb, Twin
 | `pitch.js` | Finds the pitch: McLeod and Wyvill's normalised square difference (2005), then sharpened over many cycles of the string |
 | `reader.js` | Which string, how far off, is it steady, is it done; and what to turn, which way |
 | `pictures.js` | The small pictures of the pegs, the fine tuners and the bow |
-| `songs.js` | The tunes, and following someone who plays one |
+| `songs.js` | The tunes, following someone who plays one, and telling two strings apart by their overtones |
 | `play.js` | The Songs tab |
 | `app.js` | The microphone, the picture, the reference note, the settings |
 | `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |

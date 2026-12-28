@@ -335,7 +335,7 @@ function look(now) {
   if (tab === 'songs') {
     let sum = 0;                       // the last 40 ms by themselves: a short stop between two strokes shows there
     for (let i = LOOK - TAIL; i < LOOK; i += 1) sum += ear.samples[i] ** 2;
-    songs.feed({ ...found, tail: Math.sqrt(sum / TAIL) }, now);
+    songs.feed({ ...found, tail: Math.sqrt(sum / TAIL), partials: () => ear.finder.partials(ear.samples, 170, 4200) }, now);
     return;
   }
   view = reader.feed(found, now);
