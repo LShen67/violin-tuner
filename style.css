@@ -161,6 +161,9 @@ nav { transition: background-color .25s; background: var(--ebony); padding: 12px
 
 /* A page made larger (200%), or a very small window: it scrolls, and nothing is squeezed away. */
 @media (max-width: 300px) {
+  header { flex-wrap: wrap; }
+  #tabs { flex: none; }
+  #open-settings { white-space: nowrap; }
   #say, #guide { height: auto; }
   #say { min-height: 84px; }
   #guide { min-height: 104px; }

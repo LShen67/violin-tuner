@@ -236,7 +236,7 @@ const TROUBLE = {
 function context() {
   if (!audio || audio.state === 'closed') audio = new (window.AudioContext || window.webkitAudioContext)();
   // iPhones mute the page's own notes with the ring switch, unless they are told that this is playback.
-  if (navigator.audioSession) navigator.audioSession.type = stream ? 'play-and-record' : 'playback';
+  if (navigator.audioSession) navigator.audioSession.type = stream || $('start').disabled ? 'play-and-record' : 'playback';       // also while the phone still asks
   return audio;
 }
 
@@ -259,9 +259,8 @@ async function start() {
   const mine = ++asking;
   $('start').disabled = true;
   try {
-    const ctx = context();                        // made during the tap, or iPhones keep it silent
+    const ctx = context();                        // made during the tap, or iPhones keep it silent. Start is disabled: 'play-and-record'
     ctx.resume().catch(() => {});
-    if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';       // 'playback' would end the microphone
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('no microphone here'), { name: 'NotAllowedError' });
     // Phones clean up speech: they cut hum, even out loudness and remove echoes. All of that bends a violin's sound.
     const heard = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -323,7 +322,7 @@ async function stayAwake() {
 
 function look(now) {
   if (!running || tone || now - lookedAt < EVERY || now < ear.from) return;
-  if (audio.state !== 'running') {                // a call, an alarm or Siri: the last sound would be read over and over
+  if (!audio || audio.state !== 'running') {      // a call, an alarm or Siri: the last sound would be read over and over
     stop(['The microphone was interrupted', 'Tap Start to go on.']);
     return;
   }
@@ -402,6 +401,7 @@ const songs = songsPage({
   wake,
   start,
   stop: () => stop(),
+  sounded(ok) { problem = ok ? null : ['It did not sound', 'Please tap it again.', 'No sound']; },
   hush: () => { if (ear) ear.from = soundAt = performance.now() + 550; },
   state: () => ({ running, problem, starting: $('start').disabled, silent: running && performance.now() - soundAt > 3000 }),
 });

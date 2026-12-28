@@ -11,8 +11,10 @@ const KEEP = 1600;                     // ms the last number stays when the soun
 const KEEP_ADVICE = 60000;             // ms it stays when there is something to turn: both hands are busy then
 const GAP = 250;                       // ms without sound that end a note (a change of bow is shorter)
 const CLEAR = 0.85;                    // how clean a sound must be to count
-const LOST = 220;                      // cents: further from every string than this, only the player knows which one it is
-const LOST_HIGH = 175;                 // and this far above: more likely the next string, very slack, or A and E bowed together
+const LOST = 220;                      // cents: a chosen string this far out, and close to another one, is that other one
+const LOST_HIGH = 175;                 // none chosen, and this far above the nearest: more likely the next string, very slack, or A and E bowed together
+const LOST_LOW = -185;                 // and this far below: more likely G or D, read an octave too high (204 below A and E)
+const FAR_UP = 500;                    // no string gets this far above its note: it is another string, or an overtone
 
 export const cents = (hz, target) => 1200 * Math.log2(hz / target);
 
@@ -79,7 +81,7 @@ export class Reader {
    */
   feed(reading, now) {
     if (reading.hz && reading.clarity >= CLEAR) {
-      this.take(reading.hz, now);
+      this.take(this.lowest(reading.hz), now);
       this.soundAt = now;
     }
     this.heard = this.heard.filter((h) => now - h.t <= MEMORY);
@@ -103,7 +105,7 @@ export class Reader {
 
     // Too far from every string, or the string that was chosen is not the one being played: never guess what to tighten.
     const like = this.only ? NAMES.find((n) => n !== this.only && Math.abs(cents(hz, this.goal[n])) < 60) || null : null;
-    if ((Math.abs(off) > LOST || (!this.only && off > LOST_HIGH)) && (!this.only || like)) {
+    if (this.only ? off > FAR_UP || (like && Math.abs(off) > LOST) : off > LOST_HIGH || off < LOST_LOW) {
       this.inSince = null;
       this.inTune = false;
       return long && spread < 30 ? this.remember(this.view('which', { hz, like }), now) : this.kept(now);
@@ -131,6 +133,12 @@ export class Reader {
       if (away > 6 && now - this.outSince >= HOLD) this.done[string] = false;       // it has slipped, or it was turned again
     }
     return this.remember(this.view('note', { string, cents: off, hz, steady: !long || spread < 8, inTune: this.inTune, justDone }), now);
+  }
+
+  /** Phones lose the lowest overtone, and the string that was chosen can then be read an octave too high. */
+  lowest(hz) {
+    if (!this.only || NAMES.some((n) => Math.abs(cents(hz, this.goal[n])) < 60)) return hz;
+    return Math.abs(cents(hz / 2, this.goal[this.only])) < 350 ? hz / 2 : hz;
   }
 
   nearest(hz) {

@@ -286,6 +286,37 @@ function wav(file, x, rate) {
         return real(x);
       };
     } }),
+    run('a song that cannot sound', 'good', PHONE, async (t) => {
+      await t.page.click('#tab-songs');
+      await t.page.evaluate(() => { window.asleep = true; });
+      await t.page.locator('#song-list button').first().click();
+      await t.page.click('#p-song');
+      await t.until(() => /did not sound/.test(document.getElementById('songs').innerText));
+      check('it says so on Songs as well', true);
+    }, { before: () => {
+      const wake = AudioContext.prototype.resume;
+      const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state').get;
+      Object.defineProperty(AudioContext.prototype, 'state', { get() { return window.asleep ? 'suspended' : state.call(this); } });
+      AudioContext.prototype.resume = function resume() { return window.asleep ? new Promise(() => {}) : wake.call(this); };
+    } }),
+    run('an alarm while a note is played to you', 'good', PHONE, async (t) => {
+      await t.page.click('#start');
+      await t.until(() => window.tuner.view.state === 'note');
+      await t.page.click('#hear');
+      await t.page.evaluate(() => { window.asleep = true; });
+      await t.page.click('#string-D');
+      await t.until(() => /interrupted/.test(document.getElementById('todo-what').textContent));
+      await t.page.evaluate(() => { window.asleep = false; });
+      await t.page.click('#string-D');
+      await t.page.click('#start');
+      await t.until(() => window.tuner.view.state === 'note');
+      check('it says so, and the tuner goes on after Start', (await t.view()).string === 'G', await t.words());
+    }, { before: () => {
+      const wake = AudioContext.prototype.resume;
+      const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state').get;
+      Object.defineProperty(AudioContext.prototype, 'state', { get() { return window.asleep ? 'suspended' : state.call(this); } });
+      AudioContext.prototype.resume = function resume() { return window.asleep ? new Promise(() => {}) : wake.call(this); };
+    } }),
     run('a silent microphone', 'silent', PHONE, async (t) => {
       await t.page.click('#start');
       await t.until(() => /Nothing is coming in/.test(document.getElementById('todo-what').textContent));

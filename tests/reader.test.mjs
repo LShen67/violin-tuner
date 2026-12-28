@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Reader, guide, verdict, cents, targets, NAMES } from '../reader.js';
-import { bow, join, listen, quiet, random } from './helpers.mjs';
+import { bow, join, listen, quiet, random, RATE } from './helpers.mjs';
 
 const T = targets(440, 'fifths');
 const up = (hz, c) => hz * 2 ** (c / 1200);
@@ -231,4 +231,15 @@ test('the centimetres in the help are where the songs expect the fingers', async
     const off = 1200 * Math.log2(length / (length - Number(said[i + 1]))) - steps * 100;
     assert.ok(Math.abs(off) < 40, `finger ${i + 1} on ${length} cm: ${off.toFixed(0)} cents`);
   });
+});
+
+test('a phone that loses the bass: the string that was chosen is not read an octave too high', () => {
+  for (const only of ['G', 'D', 'A']) for (const off of [-300, -150, -30, 0, 30, 100]) {
+    const strong = [0.2, 1, 0.1, 0.5, 0.1, 0.3, 0.05, 0.2];
+    const rnd = random(5), starts = strong.map(() => rnd() * 6.283), hz = up(T[only], off);
+    const x = Float32Array.from({ length: 1.4 * RATE }, (_, i) => strong.reduce((v, a, h) => v + 0.05 * a * Math.sin((2 * Math.PI * hz * (h + 1) * i) / RATE + starts[h]), 0));
+    const heard = listen(x, new Reader({ a: 440, tuning: 'fifths', only })).filter((v) => v.state === 'note');
+    assert.ok(heard.length && heard.every((v) => v.string !== only || Math.abs(v.cents - off) < 5), `${only} ${off}`);
+    assert.ok(heard.every((v) => v.string === only), `${only} ${off}: ${heard.map((v) => v.string).join('')}`);
+  }
 });
