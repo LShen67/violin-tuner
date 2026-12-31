@@ -40,6 +40,7 @@ export function songsPage(app) {
   let player = null;                   // { voice, out, from, notes: [{ i, at, end }], whole }
   let tiles = [];
   let shown = '';
+  let row = null;                      // the line of notes being played
 
   for (const s of SONGS) {
     const b = document.createElement('button');
@@ -142,6 +143,12 @@ export function songsPage(app) {
     return remark(follow);
   }
 
+  /** Brings the line that is being played to the middle of the notes. */
+  function reveal() {
+    if (row) $('score').scrollTop = row.offsetTop - $('score').offsetTop - ($('score').clientHeight - row.offsetHeight) / 2;
+  }
+  new ResizeObserver(reveal).observe($('score'));          // the tablet was turned, or its window made smaller
+
   function paint() {
     if (!song) return;
     const state = app.state();
@@ -176,8 +183,8 @@ export function songsPage(app) {
         t.classList.toggle('now', !done && i >= lit[0] && i < lit[1]);
         t.classList.toggle('done', !player && i < passed);
       });
-      const row = tiles[lit[0]].parentNode;
-      $('score').scrollTop = row.offsetTop - $('score').offsetTop - ($('score').clientHeight - row.offsetHeight) / 2;
+      row = tiles[lit[0]].parentNode;
+      reveal();
     }
     $('p-back').disabled = !!player || (follow.step === 0 && !done);
     $('p-next').disabled = !!player || done || !follow.next;

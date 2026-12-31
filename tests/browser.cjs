@@ -330,7 +330,7 @@ function wav(file, x, rate) {
       await t.fits();
     }),
     run('every text on every screen', null, box(320, 568), async (t) => {
-      for (const [w, h] of [[320, 568], [360, 560], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [740, 360], [844, 390], [768, 1024], [820, 1180], [1024, 690], [1133, 744], [1180, 820], [1366, 768], [1366, 1024]]) {
+      for (const [w, h] of [[320, 568], [360, 560], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [740, 360], [844, 390], [768, 1024], [820, 1180], [1024, 690], [1133, 744], [1180, 820], [1366, 768], [1366, 1024], [590, 820], [694, 740], [704, 768], [800, 700], [850, 640], [900, 600]]) {
         await t.page.setViewportSize({ width: w, height: h });
         await t.page.waitForTimeout(60);
         const bad = await t.page.evaluate(everyText);
@@ -410,6 +410,20 @@ function wav(file, x, rate) {
       check('it does not count, and says what to do', (await t.page.evaluate(() => window.tuner.song.step + window.tuner.song.got)) === 0, await t.page.textContent('#p-say'));
       await t.shot('song-wrong');
     }),
+    run('a tablet turned during a song', null, box(1180, 740), async (t) => {
+      await t.page.click('#tab-songs');
+      await t.page.click('#song-jingle');
+      for (let i = 0; i < 12; i += 1) await t.page.click('#p-next');
+      for (const [w, h] of [[740, 1180], [1024, 690], [694, 740], [375, 740], [1180, 740]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        await t.page.waitForTimeout(150);
+        check(`${w} x ${h}: the note to play is still in view`, await t.page.evaluate(() => {
+          const all = document.getElementById('score').getBoundingClientRect();
+          const one = document.querySelector('.note.now').getBoundingClientRect();
+          return one.top >= all.top - 1 && one.bottom <= all.bottom + 1;
+        }));
+      }
+    }),
     run('a song, left while it plays', 'low', PHONE, async (t) => {
       await t.page.click('#tab-songs');
       await t.page.click('#song-twinkle');
@@ -430,7 +444,7 @@ function wav(file, x, rate) {
     }),
     run('songs on every screen', null, box(320, 568), async (t) => {
       await t.page.click('#tab-songs');
-      for (const [w, h] of [[320, 568], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [844, 390], [768, 1024], [820, 1180], [1024, 690], [1133, 744], [1180, 820], [1366, 1024]]) {
+      for (const [w, h] of [[320, 568], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [844, 390], [768, 1024], [820, 1180], [1024, 690], [1133, 744], [1180, 820], [1366, 1024], [590, 820], [694, 740], [704, 768], [800, 700], [850, 640], [900, 600]]) {
         await t.page.setViewportSize({ width: w, height: h });
         const bad = [];
         for (const id of ['buns', 'jingle', 'birthday']) {
