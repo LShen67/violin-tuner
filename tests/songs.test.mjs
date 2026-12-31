@@ -43,13 +43,25 @@ test('the tunes are the published ones (finger 4 on D is the open A)', () => {
   assert.equal(numbers(song('twinkle')), 'A0A0E0E0E1E1E0A3A3A2A2A1A1A0' + 'E0E0A3A3A2A2A1'.repeat(2) + 'A0A0E0E0E1E1E0A3A3A2A2A1A1A0');
 });
 
-test('every line has whole bars of four beats', () => {
-  for (const s of SONGS) s.lines.forEach((_, r) => assert.equal(s.notes.filter((n) => n.row === r).reduce((sum, n) => sum + n.beats, 0) % 4, 0, `${s.id} ${r}`));
+test('Happy Birthday: the published notes, on the D and A strings, with low 2 for the C and nowhere else', () => {
+  // en.wikipedia.org/wiki/Happy_Birthday_to_You (the score, in G) and noobnotes.net/happy-birthday-traditional. The two short notes are even here, as in versions for beginners.
+  const s = song('birthday');
+  const letters = ['A', 'A#', 'B', 'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#'];
+  const said = s.lines.map((_, r) => s.notes.filter((x) => x.row === r).map((x) => letters[(Math.round(12 * Math.log2(pitch(goal, x) / 440)) + 24) % 12]).join(' '));
+  assert.deepEqual(said, ['D D E D G F#', 'D D E D A G', 'D D D B G F# E', 'C C B G A G']);
+  assert.ok(Math.abs(1200 * Math.log2(pitch(goal, s.notes[14]) / pitch(goal, s.notes[12])) - 1200) < 3, 'the high D is an octave above the open string');
+  assert.deepEqual(s.notes.filter((x) => x.low).map((x) => x.string + x.finger + x.word), ['A2Hap', 'A2py']);
+  assert.ok(SONGS.filter((x) => x !== s).every((x) => x.notes.every((y) => !y.low)));
+});
+
+test('every line has whole bars', () => {
+  for (const s of SONGS) s.lines.forEach((_, r) => assert.equal(s.notes.filter((n) => n.row === r).reduce((sum, n) => sum + n.beats, 0) % (s.bar || 4), 0, `${s.id} ${r}`));
 });
 
 test('the notes are the right ones: finger 1 on A is B, 2 is C sharp, 3 is D', () => {
   const hz = (string, finger) => pitch(goal, { string, finger });
   assert.ok(Math.abs(hz('A', 1) - 493.9) < 0.1 && Math.abs(hz('A', 2) - 554.4) < 0.1 && Math.abs(hz('A', 3) - 587.3) < 0.1);
+  assert.ok(Math.abs(pitch(goal, { string: 'A', finger: 2, low: true }) - 523.3) < 0.1, 'low 2 on A is C');
 });
 
 for (const s of SONGS) {
@@ -78,7 +90,7 @@ test('too low, too high, another string, an open string out of tune: each is sai
   const said = (n, off) => { const f = new Follower(song('buns'), 440, 'fifths'); play(f, note(n, 1.2, off)); assert.equal(f.got, 0); return f.hint; };
   assert.equal(said({ string: 'A', finger: 2 }, -60).kind, 'low');
   assert.equal(said({ string: 'A', finger: 2 }, 60).kind, 'high');
-  assert.deepEqual(said({ string: 'D', finger: 2 }), { kind: 'other', string: 'D', finger: 2 });
+  assert.deepEqual(said({ string: 'D', finger: 2 }), { kind: 'other', string: 'D', finger: 2, low: false });
   const f = new Follower(song('twinkle'), 440, 'fifths');
   play(f, note({ string: 'A', finger: 0 }, 1.2, -70));
   assert.equal(f.hint.kind, 'tune');
@@ -177,4 +189,66 @@ test('Twinkle with a second string under many of the notes: followed to the end'
     return [i % 2 && second[name] ? both(name, second[name], 0.7, 0.7) : note(x, 0.7), quiet(0.3)];
   }), quiet(0.5)));
   assert.ok(f.finished);
+});
+
+// ---- low 2, and strings that ring on ----
+const low2 = { string: 'A', finger: 2, low: true };
+const lowOnly = () => new Follower({ notes: [], steps: [{ ...low2, first: 0, times: 1 }, { ...n('G3'), first: 1, times: 1 }] }, 440, 'fifths');
+
+test('low 2: the usual finger 2 is too high and finger 1 too low, and both are said', () => {
+  const said = (note_) => { const f = lowOnly(); play(f, bow(1.2, () => pitch(goal, note_))); assert.equal(f.got, 0); return remark(f); };
+  assert.match(said(n('A2')), /^A little too high. Slide the finger towards the scroll/);
+  assert.match(said(n('A1')), /^A little too low. Slide the finger towards the bridge/);
+  const f = new Follower(song('birthday'), 440, 'fifths');
+  play(f, bow(1.2, () => pitch(goal, low2)));
+  assert.equal(remark(f), 'That was the A string, low finger 2. Try again.');
+});
+
+test('low 2 counts when the bow touches the next string as well', () => {
+  for (const next of ['D0', 'E0']) {
+    const f = lowOnly();
+    const second = bow(1.2, () => pitch(goal, n(next)), { seed: 23 });
+    const seen = play(f, join(quiet(0.3), bow(1.2, () => pitch(goal, low2)).map((v, i) => v + 0.8 * second[i]), quiet(0.5)));
+    assert.equal(f.step, 1);
+    assert.ok(seen.some((v) => v.says === `Good! But the bow also touched the ${next[0]} string.`));
+  }
+});
+
+/** An open string bowed for `seconds`, that then rings on: down to a third in half a second, as a real D string does. */
+const ringing = (string, seconds, after) => bow(seconds + after, () => goal[string]).map((v, i) => v * Math.min(1, Math.exp((seconds - i / RATE) / 0.5)));
+/** Sounds on top of each other: [[seconds from the start, sound]]. */
+const mix = (parts) => {
+  const out = new Float32Array(Math.round(Math.max(...parts.map(([at, x]) => at * RATE + x.length))) + 1);
+  for (const [at, x] of parts) x.forEach((v, i) => { out[Math.round(at * RATE) + i] += v; });
+  return out;
+};
+const high = song('birthday').steps.findIndex((s) => s.string === 'A' && s.finger === 3);
+
+test('"Hap-py birth": finger 3 on A is heard while the open D, an octave lower, still rings', () => {
+  for (const gap of [0.1, 0.3, 0.5]) {
+    const f = new Follower(song('birthday'), 440, 'fifths');
+    f.go(high - 1);
+    const seen = play(f, mix([[0.3, bow(0.6, () => goal.D)], [1.1, ringing('D', 0.6, 2)], [1.7 + gap, bow(0.9, () => pitch(goal, n('A3')), { seed: 23 })], [4.5, quiet(0.5)]]));
+    assert.ok(f.step > high, `${gap} s after the stroke on D`);
+    assert.ok(seen.every((v) => !v.hint));
+  }
+});
+
+test('the open D alone, softer the second time, is not taken for finger 3 an octave higher', () => {
+  for (const loud of [1, 0.5, 0.25]) {
+    const f = new Follower(song('birthday'), 440, 'fifths');
+    f.go(high - 1);
+    const seen = play(f, join(quiet(0.3), bow(0.7, () => goal.D), quiet(0.6), bow(0.9, () => goal.D, { loud: 0.05 * loud, seed: 23 }), quiet(0.3)));
+    assert.ok(seen.every((v) => v.step < high || v.got === 0), `${loud} as loud`);
+  }
+});
+
+test('a string that still rings faintly after a stop is not called a wrong note', () => {
+  const f = new Follower({ notes: [], steps: [{ ...n('A2'), first: 0, times: 1 }, { ...n('A1'), first: 1, times: 1 }] }, 440, 'fifths');
+  const faint = bow(3, () => goal.D, { loud: 0.004 });
+  const seen = play(f, mix([[0.3, bow(0.8, () => pitch(goal, n('A2')))], [0.3, faint]]));
+  assert.equal(f.step, 1);
+  assert.ok(seen.every((v) => !v.hint));
+  play(f, bow(1.2, () => goal.D));     // but a real stroke on it is
+  assert.equal(remark(f), 'That was the D string, no finger. Try again.');
 });

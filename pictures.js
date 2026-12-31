@@ -64,9 +64,9 @@ export function picture(tool, string, turn) {
 }
 
 /** Where to press and where to bow. The fingers are where they are on a full-size violin; the rest is squeezed together. touched: strings that the bow should leave alone. -> for viewBox="0 0 150 210" */
-export function board(string, finger, touched = []) {
+export function board({ string, finger, low }, touched = []) {
   const X = { G: 42, D: 68, A: 94, E: 120 };
-  const Y = [0, 74, 117, 136];         // 36, 68 and 82 mm from the nut, when the string is 328 mm long
+  const Y = [0, 74, low ? 96 : 117, 136];          // 36, 68 (low: 52) and 82 mm from the nut, when the string is 328 mm long
   const strings = Object.keys(X).map((n) => {
     const lit = n === string;
     const off = touched.includes(n);
@@ -74,7 +74,7 @@ export function board(string, finger, touched = []) {
       + `<text x="${X[n]}" y="17" text-anchor="middle" font-size="${lit ? 19 : 14}" font-weight="700" fill="${lit ? LIT : off ? OFF : '#d9c3ae'}">${n}</text>`;
   }).join('');
   const places = [1, 2, 3].map((f) => `<path d="M30 ${Y[f]}H132" stroke="${BONE}" stroke-opacity=".28" stroke-width="1.5" stroke-dasharray="3 4"/>`
-    + `<text x="13" y="${Y[f] + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="${f === finger ? LIT : '#d9c3ae'}">${f}</text>`).join('');
+    + `<text x="13" y="${Y[f] + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="${f === finger ? LIT : '#d9c3ae'}">${low && f === 2 ? 'L2' : f}</text>`).join('');
   const x = X[string];
   const press = finger ? `<circle cx="${x}" cy="${Y[finger]}" r="13" fill="${LIT}" stroke="${DARK}" stroke-width="2.5"/><text x="${x}" y="${Y[finger] + 6.5}" text-anchor="middle" font-size="18" font-weight="700" fill="${DARK}">${finger}</text>` : '';
   const cross = touched.map((n) => `M${X[n] - 7} 179L${X[n] + 7} 193M${X[n] + 7} 179L${X[n] - 7} 193`).join('');

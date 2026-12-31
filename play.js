@@ -8,7 +8,9 @@ const BEAT = 0.8;                      // seconds: slow
 const $ = (id) => document.getElementById(id);
 const text = (id, words) => { if ($(id).textContent !== words) $(id).textContent = words; };
 
-const step = ({ string, finger }) => `${string} string, ${finger ? `finger ${finger}` : 'no finger'}`;
+const step = ({ string, finger, low }) => `${string} string, ${finger ? `${low ? 'low ' : ''}finger ${finger}` : 'no finger'}`;
+const press = ({ finger, low }) => (!finger ? 'No finger: leave it open'
+  : low ? `Press it with low finger ${finger}: close to finger ${finger - 1}` : `Press it with finger ${finger}, the ${FINGER_NAMES[finger]} finger`);
 
 /** The strings that the bow should not touch but did, while that is worth showing. */
 export function touched({ hint, also, now }) {
@@ -57,9 +59,9 @@ export function songsPage(app) {
       const row = document.createElement('div');
       for (const n of s.notes.filter((x) => x.row === r)) {
         const t = document.createElement('span');
-        t.className = 'note on-' + n.string;
+        t.className = `note on-${n.string}${n.low ? ' low' : ''}`;
         t.style.flex = `${n.beats} 1 0`;
-        t.innerHTML = `<b>${n.string}${n.finger}</b><small>${n.word}</small>`;
+        t.innerHTML = `<b>${n.string}${n.low ? 'L' : ''}${n.finger}</b><small>${n.word}</small>`;
         tiles.push(t);
         row.append(t);
       }
@@ -155,16 +157,16 @@ export function songsPage(app) {
     const next = song.steps[song.steps.indexOf(at) + 1];
     text('song-name', song.name);
     text('p-what', done ? 'Well done!' : `Bow the ${at.string} string`);
-    text('p-how', done ? 'Tap Again to play it once more.' : at.finger ? `Press it with finger ${at.finger}, the ${FINGER_NAMES[at.finger]} finger` : 'No finger: leave it open');
+    text('p-how', done ? 'Tap Again to play it once more.' : press(at));
     text('p-times', done || at.times < 2 || (player && !player.whole) ? '' : `Play it ${at.times} times`);
     text('p-then', done ? '' : next ? `Then: ${step(next)}` : 'Then: the end');
     text('p-say', says(state));
     const off = player || done || !state.running ? [] : touched(follow);
     $('songs-one').classList.toggle('good', !player && (done || (state.running && !follow.hint && (follow.got > 0 || off.length > 0))));
-    const key = `${at.string}${at.finger}${off}`;
+    const key = `${at.string}${at.low ? 'L' : ''}${at.finger}${off}`;
     if ($('p-board').dataset.key !== key) {
       $('p-board').dataset.key = key;
-      $('p-board').innerHTML = board(at.string, at.finger, off);
+      $('p-board').innerHTML = board(at, off);
     }
     const passed = done ? tiles.length : follow.now.first + follow.got;
     const now = `${lit}/${passed}/${done}/${!!player}`;

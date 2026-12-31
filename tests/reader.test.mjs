@@ -231,6 +231,8 @@ test('the centimetres in the help are where the songs expect the fingers', async
     const off = 1200 * Math.log2(length / (length - Number(said[i + 1]))) - steps * 100;
     assert.ok(Math.abs(off) < 40, `finger ${i + 1} on ${length} cm: ${off.toFixed(0)} cents`);
   });
+  const [, small, full] = /about ([\d.]+) cm from the ridge on a 1\/4 violin and ([\d.]+) cm on a full-size one/.exec(readFileSync(new URL('../index.html', import.meta.url), 'utf8'));
+  for (const [length, at] of [[26, small], [32.8, full]]) assert.ok(Math.abs(1200 * Math.log2(length / (length - Number(at))) - 300) < 25, `low 2 on ${length} cm`);
 });
 
 test('a phone that loses the bass: the string that was chosen is not read an octave too high', () => {
