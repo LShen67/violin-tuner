@@ -241,10 +241,10 @@ ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
   #p-say { font-size: 22px; min-height: 64px; padding-inline: 20px; }
   #score { gap: 8px; }
   #score div { gap: 5px; }
-  .note { padding: 7px 0; border-radius: 10px; }
-  .note b { font-size: 21px; }
-  .note small { font-size: 15px; }
-  .note.low { min-width: 44px; }
+  .note { padding: 8px 0; border-radius: 10px; min-width: 38px; }
+  .note b { font-size: 26px; }
+  .note small { font-size: 18px; }
+  .note.low { min-width: 54px; }
   #p-keys { gap: 12px; }
   #p-keys button { min-height: 58px; font-size: 20px; }
 
