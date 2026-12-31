@@ -330,7 +330,7 @@ function wav(file, x, rate) {
       await t.fits();
     }),
     run('every text on every screen', null, box(320, 568), async (t) => {
-      for (const [w, h] of [[320, 568], [360, 560], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [740, 360], [844, 390], [768, 1024], [1366, 768]]) {
+      for (const [w, h] of [[320, 568], [360, 560], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [740, 360], [844, 390], [768, 1024], [820, 1180], [1024, 690], [1133, 744], [1180, 820], [1366, 768], [1366, 1024]]) {
         await t.page.setViewportSize({ width: w, height: h });
         await t.page.waitForTimeout(60);
         const bad = await t.page.evaluate(everyText);
@@ -430,7 +430,7 @@ function wav(file, x, rate) {
     }),
     run('songs on every screen', null, box(320, 568), async (t) => {
       await t.page.click('#tab-songs');
-      for (const [w, h] of [[320, 568], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [844, 390], [768, 1024], [1366, 768]]) {
+      for (const [w, h] of [[320, 568], [360, 640], [390, 664], [412, 839], [568, 320], [667, 375], [844, 390], [768, 1024], [820, 1180], [1024, 690], [1133, 744], [1180, 820], [1366, 1024]]) {
         await t.page.setViewportSize({ width: w, height: h });
         const bad = [];
         for (const id of ['buns', 'jingle', 'birthday']) {
@@ -441,9 +441,15 @@ function wav(file, x, rate) {
               const out = [];
               const now = $('p-now').getBoundingClientRect();
               const words = $('p-now').querySelector('div').getBoundingClientRect();
-              if (words.height > now.height + 1) out.push(`words ${words.height} in ${now.height}`);
+              if (getComputedStyle($('p-now')).display !== 'contents' && words.height > now.height + 1) out.push(`words ${words.height} in ${now.height}`);
               if ($('p-keys').getBoundingClientRect().bottom > innerHeight || document.documentElement.scrollWidth > innerWidth) out.push('too big');
               if ($('p-board').getBoundingClientRect().height < 120) out.push(`the picture is only ${$('p-board').getBoundingClientRect().height} high`);
+              const parts = ['song-bar', 'p-say', 'score', 'p-keys', 'p-board'].map((x) => [x, $(x).getBoundingClientRect()]).concat([['words', words]]);
+              parts.forEach(([a, p], i) => parts.slice(i + 1).forEach(([b, q]) => {
+                if (a === 'song-bar' && b === 'p-board') return;           // it has room for the bar at its top
+                if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) out.push(`${a} is over ${b}`);
+              }));
+              if (innerWidth >= 1000 && innerWidth > innerHeight && $('p-keys').getBoundingClientRect().right - $('p-board').getBoundingClientRect().left < innerWidth * 0.9) out.push('the width is not used');
               if ($('score').clientHeight < 45) out.push(`the notes have only ${$('score').clientHeight}`);
               for (const b of document.querySelectorAll('#p-keys button, .note, header button')) if (b.scrollWidth > b.clientWidth + 1) out.push(`${b.textContent} is cut`);
               return out;
