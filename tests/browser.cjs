@@ -424,6 +424,40 @@ function wav(file, x, rate) {
         }));
       }
     }),
+    run('songs removed and put back', null, PHONE, async (t) => {
+      const ALLSONGS = SONGS.map((s) => s.id);
+      const ids = (where) => t.page.evaluate((w) => [...document.querySelectorAll(`#${w} button`)].map((b) => b.id.slice(5)), where);
+      await t.page.click('#tab-songs');
+      check('a song cannot be removed by a plain tap', (await t.page.textContent('#song-change')) === 'Remove songs' && !(await t.page.isVisible('#song-removed')));
+      await t.page.click('#song-change');
+      await t.page.click('#song-mary');
+      await t.page.click('#song-jingle');
+      check('two are removed, and can be seen', (await ids('song-gone')).join() === 'mary,jingle' && (await ids('song-list')).length === ALLSONGS.length - 2 && await t.page.isVisible('#song-removed'), await t.page.textContent('#song-said'));
+      await t.page.click('#song-change');
+      check('after Done they are out of sight', !(await t.page.isVisible('#song-mary')) && !(await t.page.isVisible('#song-removed')));
+      await t.page.click('#song-buns');
+      check('and a tap opens a song again', await t.page.isVisible('#songs-one'));
+      await t.page.reload();
+      await t.page.click('#tab-songs');
+      check('it is remembered', (await ids('song-list')).length === ALLSONGS.length - 2 && !(await t.page.isVisible('#song-mary')));
+      await t.page.click('#song-change');
+      await t.page.click('#song-mary');
+      check('put back in its old place', (await ids('song-list')).indexOf('mary') === ALLSONGS.filter((x) => x !== 'jingle').indexOf('mary'));
+      await t.page.click('#tab-tuner');
+      await t.page.click('#tab-songs');
+      check('changing pages ends the removing', (await t.page.getAttribute('#song-change', 'aria-pressed')) === 'false');
+      await t.page.click('#song-change');
+      for (const id of await ids('song-list')) await t.page.click(`#song-${id}`);
+      check('all of them can go, and it says how to get them back', await t.page.isVisible('#song-none'));
+      for (const [w, h] of [[320, 568], [412, 839], [844, 390], [1180, 820], [820, 1180]]) {
+        await t.page.setViewportSize({ width: w, height: h });
+        check(`${w} x ${h}: the list fits`, await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#songs-all button')].every((b) => b.scrollWidth <= b.clientWidth + 1)));
+      }
+      await t.page.evaluate(() => localStorage.setItem('violin-tuner-removed', '{"x":1}'));
+      await t.page.reload();
+      await t.page.click('#tab-songs');
+      check('nonsense in the memory shows them all', (await ids('song-list')).length === ALLSONGS.length);
+    }),
     run('the screen stays on for a song', 'silent', PHONE, async (t) => {
       const held = async () => { await t.page.waitForTimeout(150); return t.page.evaluate(() => window.held); };
       const pass = (minutes) => t.page.evaluate((m) => { window.skipped += m * 60000; }, minutes);

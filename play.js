@@ -1,6 +1,7 @@
 // Violin tuner: the Songs page. Which string to bow and which finger to press, one step at a time.
 
 import { SONGS, FINGER_NAMES, Follower, pitch } from './songs.js';
+import { shelf } from './shelf.js';
 import { targets } from './reader.js';
 import { board } from './pictures.js';
 
@@ -42,14 +43,7 @@ export function songsPage(app) {
   let shown = '';
   let row = null;                      // the line of notes being played
 
-  for (const s of SONGS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.id = 'song-' + s.id;
-    b.innerHTML = `<b>${s.name}</b><span>${s.about}</span>`;
-    b.addEventListener('click', () => open(s));
-    $('song-list').append(b);
-  }
+  shelf(SONGS, 'violin-tuner-removed', open);
 
   function open(s) {
     song = s;

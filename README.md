@@ -21,6 +21,7 @@ The second tab has six easy tunes: Hot Cross Buns, Mary Had a Little Lamb, Twink
 
 - **It waits for you.** "Listen to me" goes on by itself when the right note has sounded, so both hands stay on the violin. A note within 40 cents is good enough here. It does not judge the rhythm.
 - **The bow may touch two strings.** That happens to beginners all the time. The right note still counts, and the page says which other string the bow touched and marks it in the picture. It does not count when the other string is much the louder one. The tip in the help, a higher arm for the lower strings and the bow a little away from the fingerboard, comes from Violin For Dummies ([1](https://www.dummies.com/article/academics-the-arts/music/instruments/violin-fiddle/how-to-change-strings-with-the-bow-on-your-violin-143289/), [2](https://www.dummies.com/article/academics-the-arts/music/instruments/violin-fiddle/how-to-cross-strings-on-the-fiddle-146258/)).
+- "Remove songs" under the list takes away a song that nobody wants any more, and puts it back. That is remembered on the device.
 - The screen stays on while a song is open, and while the app listens. After 20 minutes without a touch or listening it may go off again.
 - It says when a finger is too low or too high, and which way to slide it. It can also play one note, or the whole tune, slowly.
 - **Open strings may ring on.** They do so for a while after the bow has left them. That is not called a wrong note, and it does not hide the next one.
@@ -46,7 +47,7 @@ The second tab has six easy tunes: Hot Cross Buns, Mary Had a Little Lamb, Twink
 | `reader.js` | Which string, how far off, is it steady, is it done; and what to turn, which way |
 | `pictures.js` | The small pictures of the pegs, the fine tuners and the bow |
 | `songs.js` | The tunes, following someone who plays one, and telling two strings apart by their overtones |
-| `play.js` | The Songs tab |
+| `play.js`, `shelf.js` | The Songs tab, and the list of songs |
 | `app.js` | The microphone, the picture, the reference note, the settings |
 | `sw.js`, `tools/stamp.mjs` | A copy for use without the internet. After changing any file run `node tools/stamp.mjs` |
 

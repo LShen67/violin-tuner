@@ -51,8 +51,17 @@
     <div id="songs-all">
       <h2>Play a first song</h2>
       <p>Tune your violin first. The easiest song comes first.</p>
+      <p id="song-said" role="status"></p>
       <div id="song-list"></div>
-      <button type="button" id="how-to" aria-haspopup="dialog">How to press and bow</button>
+      <p id="song-none" hidden>No songs are left. Tap the button below to put one back.</p>
+      <div id="song-removed" hidden>
+        <h3>Removed</h3>
+        <div id="song-gone"></div>
+      </div>
+      <div id="song-tools">
+        <button type="button" id="how-to" aria-haspopup="dialog">How to press and bow</button>
+        <button type="button" id="song-change" aria-pressed="false">Remove songs</button>
+      </div>
     </div>
     <div id="songs-one" hidden>
       <div id="song-bar">
