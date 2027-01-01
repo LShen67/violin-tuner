@@ -424,6 +424,44 @@ function wav(file, x, rate) {
         }));
       }
     }),
+    run('the screen stays on for a song', 'silent', PHONE, async (t) => {
+      const held = async () => { await t.page.waitForTimeout(150); return t.page.evaluate(() => window.held); };
+      const pass = (minutes) => t.page.evaluate((m) => { window.skipped += m * 60000; }, minutes);
+      check('the screen may go off before anything is started', (await held()) === 0);
+      await t.page.click('#tab-songs');
+      await t.page.click('#song-buns');
+      check('with a song open the screen stays on, without the microphone', (await held()) === 1 && !(await t.page.evaluate(() => window.tuner.running)));
+      await pass(19);
+      check('still after 19 minutes', (await held()) === 1);
+      await t.page.click('#p-next');
+      await pass(19);
+      check('a touch starts the time again', (await held()) === 1);
+      await pass(2);
+      check('forgotten, it may go off', (await held()) === 0);
+      await t.page.click('#p-next');
+      check('and a touch keeps it on again', (await held()) === 1);
+      await t.page.click('#p-listen');
+      await t.page.waitForFunction(() => window.tuner.running);
+      await pass(60);
+      check('while it listens, it stays on however long that is', (await held()) === 1);
+      await t.page.click('#song-close');
+      check('with the song closed, nothing is left on', (await held()) === 0);
+      await t.page.click('#tab-tuner');
+      await t.page.click('#hear');
+      await pass(1);
+      check('a note to listen to keeps it on too', (await held()) === 1);
+      await t.page.click('#hear');
+      check('until it stops', (await held()) === 0);
+    }, { before: () => {
+      window.held = 0;
+      window.skipped = 0;                          // ms that have gone by without waiting for them
+      const now = performance.now.bind(performance);
+      performance.now = () => now() + window.skipped;
+      const frame = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (f) => frame((t) => f(t + window.skipped));
+      const request = async () => { window.held += 1; const lock = new EventTarget(); lock.release = async () => { window.held -= 1; lock.dispatchEvent(new Event('release')); }; return lock; };
+      Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
+    } }),
     run('a song, left while it plays', 'low', PHONE, async (t) => {
       await t.page.click('#tab-songs');
       await t.page.click('#song-twinkle');

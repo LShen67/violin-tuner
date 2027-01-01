@@ -225,7 +225,12 @@ let stream = null;
 let ear = null;                        // { analyser, finder, samples }
 let lookedAt = 0;
 let soundAt = 0;                       // when the microphone last gave anything at all
-let lock = null;
+let lock = null;                       // keeps the screen on
+let lockAsked = false;
+let askAgain = 0;
+const FORGOTTEN = 20 * 60000;          // ms: a song left open and untouched this long no longer keeps the screen on
+let touchedAt = 0;
+for (const kind of ['pointerdown', 'keydown']) window.addEventListener(kind, () => { touchedAt = performance.now(); }, true);
 
 const TROUBLE = {
   NotAllowedError: ['Allow the microphone, then tap Start', 'Inside another app? Open this page in Chrome or Safari.'],
@@ -280,7 +285,6 @@ async function start() {
     reader.clear();
     running = true;
     soundAt = performance.now();
-    stayAwake();
   } catch (err) {
     if (mine !== asking) return;
     letGo();
@@ -306,18 +310,26 @@ function stop(why) {
   problem = why || null;
   reader.clear();
   view = reader.view('quiet');
-  if (lock) lock.release().catch(() => {});
-  lock = null;
   if (audio && !tone && !songs.playing) audio.suspend().catch(() => {});
   paint();
 }
 
-async function stayAwake() {
+/** The screen stays on while the app listens, plays something, or has a song open. Asked for at every frame, so nothing is ever left on. */
+async function stayAwake(wanted, now) {
+  if (!wanted) {
+    if (lock) lock.release().catch(() => {});
+    lock = null;
+    return;
+  }
+  if (lock || lockAsked || now < askAgain || !navigator.wakeLock) return;
+  lockAsked = true;
+  askAgain = now + 5000;                 // a phone that says no, as with a low battery, is not asked all the time
   try {
     const got = await navigator.wakeLock.request('screen');
-    if (running) lock = got;
-    else got.release().catch(() => {});
+    got.addEventListener('release', () => { if (lock === got) lock = null; });
+    lock = got;
   } catch (err) { /* the screen may dim, that is all */ }
+  lockAsked = false;
 }
 
 function look(now) {
@@ -344,6 +356,8 @@ function look(now) {
 }
 
 function frame(now) {
+  if (running) touchedAt = now;
+  stayAwake(running || !!tone || songs.playing || (tab === 'songs' && songs.open && now - touchedAt < FORGOTTEN), now);
   look(now);
   move(now);
   if (songs.playing) songs.paint();
